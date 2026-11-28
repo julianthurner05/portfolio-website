@@ -119,6 +119,29 @@ main.snap {
 	scroll-snap-type: y mandatory;
 	overscroll-behavior: none;
 }
+/* Design: Projekt-Karussell (script.js) — alle Projekte liegen
+   übereinander, sichtbar ist nur das aktuelle und beim Wechsel das
+   kommende; nach dem letzten kommt wieder das erste */
+main.deck {
+	position: relative;
+	overflow: hidden;
+	/* clip: kein Scroll-Container, auch Anker scrollen ihn nicht */
+	overflow: clip;
+	scroll-snap-type: none;
+}
+main.deck > .hero {
+	position: absolute;
+	inset: 0;
+	visibility: hidden;
+	transform: translateY(100%);
+}
+main.deck > .hero.is-current,
+main.deck > .hero.is-moving {
+	visibility: visible;
+}
+main.deck > .hero.is-current {
+	transform: none;
+}
 .hero {
 	scroll-snap-align: start;
 	position: relative;

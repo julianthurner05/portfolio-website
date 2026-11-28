@@ -478,15 +478,23 @@ for (const sl of document.querySelectorAll(".slider")) {
 		if (yes) film.figure = f;
 	};
 	showFilm(true);
+	// im Projekt-Karussell läuft nur das Video des sichtbaren Projekts
+	const hero = sl.closest(".hero");
 	const syncVideos = () => {
+		const live =
+			!hero ||
+			!hero.parentElement.classList.contains("deck") ||
+			hero.classList.contains("is-current") ||
+			hero.classList.contains("is-moving");
 		[...slides.children].forEach((f, k) => {
 			const v = f.querySelector("video");
 			if (v) {
-				if (k === i) v.play().catch(() => {});
+				if (live && k === i) v.play().catch(() => {});
 				else v.pause();
 			}
 		});
 	};
+	sl.syncVideos = syncVideos;
 	let busy = false;
 	const settle = () => {
 		busy = false;
@@ -514,6 +522,8 @@ for (const sl of document.querySelectorAll(".slider")) {
 		showFilm(false);
 		i += d;
 		set(true);
+		// das kommende Video läuft schon beim Hereinschieben
+		syncVideos();
 	};
 	slides.addEventListener("transitionend", (e) => {
 		if (e.target === slides) settle();
@@ -847,3 +857,158 @@ if (cBar) {
 		}
 	});
 }
+
+// Design: die Projekte als endloses Karussell. Statt nativ zu scrollen
+// liegen alle Projekte übereinander; Rad, Trackpad, Pfeiltasten und
+// Wischen schieben das nächste herein — nach dem letzten kommt wieder
+// das erste, vom ersten nach oben das letzte. Jedes Projekt behält dabei
+// seinen Zustand (welches Bild gerade steht)
+(() => {
+	const deck = document.querySelector("main.snap");
+	if (!deck || !deck.querySelector(".media-hero")) return;
+	const heroes = [...deck.querySelectorAll(":scope > .hero")];
+	if (heroes.length < 2) return;
+	deck.classList.add("deck");
+	const n = heroes.length;
+	const DUR = reduceMotion ? 0 : 1000;
+	const EASE = "cubic-bezier(0.65, 0, 0.35, 1)";
+	let cur = Math.max(0, heroes.findIndex((h) => "#" + h.id === location.hash));
+	let moving = false;
+
+	const syncAll = () => {
+		for (const sl of deck.querySelectorAll(".slider")) sl.syncVideos?.();
+	};
+	const mark = () => {
+		heroes.forEach((h, k) => {
+			h.classList.toggle("is-current", k === cur);
+			h.inert = k !== cur;
+		});
+		syncAll();
+	};
+	mark();
+
+	const closeInfo = (h) => {
+		if (!h.classList.contains("open")) return;
+		h.classList.remove("open");
+		h.querySelector(".more")?.setAttribute("aria-expanded", "false");
+	};
+
+	const go = (dir) => {
+		if (moving || document.body.classList.contains("cinema")) return;
+		const from = heroes[cur];
+		const next = (cur + dir + n) % n;
+		const to = heroes[next];
+		closeInfo(from);
+		moving = true;
+		const done = () => {
+			cur = next;
+			to.classList.remove("is-moving");
+			mark();
+			for (const a of [...from.getAnimations(), ...to.getAnimations()]) {
+				if (a.id === "deck") a.cancel();
+			}
+			moving = false;
+			if (heroes[cur].id) history.replaceState(null, "", "#" + heroes[cur].id);
+		};
+		to.inert = false;
+		to.classList.add("is-moving");
+		// das kommende Projekt spielt sein Video schon beim Hereinfahren
+		to.querySelector(".slider")?.syncVideos?.();
+		if (!DUR) return done();
+		const opts = { duration: DUR, easing: EASE, fill: "forwards", id: "deck" };
+		from.animate([{ transform: "translateY(0)" }, { transform: `translateY(${-dir * 100}%)` }], opts);
+		const a = to.animate([{ transform: `translateY(${dir * 100}%)` }, { transform: "translateY(0)" }], opts);
+		// Rückfall, falls der Browser das Ende nicht meldet (gedrosselter Tab)
+		let finished = false;
+		const finish = () => {
+			if (finished) return;
+			finished = true;
+			done();
+		};
+		a.onfinish = finish;
+		setTimeout(finish, DUR + 150);
+	};
+
+	// Anker (#projekt) springen direkt zum Projekt; der Container selbst
+	// darf nie scrollen, sonst rutscht das aktuelle Projekt aus dem Bild
+	deck.addEventListener("scroll", () => {
+		deck.scrollTop = 0;
+	});
+	addEventListener("hashchange", () => {
+		const k = heroes.findIndex((h) => "#" + h.id === location.hash);
+		deck.scrollTop = 0;
+		if (k < 0 || k === cur || moving) return;
+		closeInfo(heroes[cur]);
+		cur = k;
+		mark();
+	});
+
+	// Rad und Trackpad: eine Geste = ein Projekt. Nach dem Wechsel ist
+	// gesperrt, bis das Rad kurz ruht, damit der Trackpad-Schwung nicht
+	// gleich das übernächste holt
+	let acc = 0;
+	let blocked = false;
+	let quietT = 0;
+	addEventListener(
+		"wheel",
+		(e) => {
+			if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+			if (e.target.closest?.(".infobox")) return;
+			e.preventDefault();
+			clearTimeout(quietT);
+			quietT = setTimeout(() => {
+				blocked = false;
+				acc = 0;
+			}, 200);
+			if (moving || blocked) return;
+			acc += e.deltaY;
+			if (Math.abs(acc) > 30) {
+				blocked = true;
+				go(acc > 0 ? 1 : -1);
+				acc = 0;
+			}
+		},
+		{ passive: false }
+	);
+
+	addEventListener("keydown", (e) => {
+		if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+		if (document.body.classList.contains("cinema") || heroes[cur].classList.contains("open")) return;
+		if (e.target.closest?.("input, textarea, select, [contenteditable]")) return;
+		const space = e.key === " " && !e.target.closest?.("button, a");
+		if (e.key === "ArrowDown" || e.key === "PageDown" || (space && !e.shiftKey)) {
+			e.preventDefault();
+			go(1);
+		} else if (e.key === "ArrowUp" || e.key === "PageUp" || (space && e.shiftKey)) {
+			e.preventDefault();
+			go(-1);
+		}
+	});
+
+	// Wischen: senkrecht, deutlich genug und mehr hoch/runter als seitlich
+	let ty = null;
+	let tx = 0;
+	deck.addEventListener(
+		"touchstart",
+		(e) => {
+			if (e.target.closest(".infobox")) return;
+			ty = e.touches[0].clientY;
+			tx = e.touches[0].clientX;
+		},
+		{ passive: true }
+	);
+	deck.addEventListener(
+		"touchmove",
+		(e) => {
+			if (ty !== null) e.preventDefault();
+		},
+		{ passive: false }
+	);
+	deck.addEventListener("touchend", (e) => {
+		if (ty === null) return;
+		const dy = e.changedTouches[0].clientY - ty;
+		const dx = e.changedTouches[0].clientX - tx;
+		ty = null;
+		if (Math.abs(dy) > 50 && Math.abs(dy) > Math.abs(dx)) go(dy < 0 ? 1 : -1);
+	});
+})();
