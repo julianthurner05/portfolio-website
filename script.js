@@ -513,10 +513,12 @@ for (const sl of document.querySelectorAll(".slider")) {
 	const hero = sl.closest(".hero");
 	const syncVideos = () => {
 		const live =
-			!hero ||
-			!hero.parentElement.classList.contains("deck") ||
-			hero.classList.contains("is-current") ||
-			hero.classList.contains("is-moving");
+			(!hero ||
+				!hero.parentElement.classList.contains("deck") ||
+				hero.classList.contains("is-current") ||
+				hero.classList.contains("is-moving")) &&
+			// beim ersten Laden wartet das Video, bis sein Standbild steht
+			!hero?.parentElement.classList.contains("hold");
 		[...slides.children].forEach((f, k) => {
 			const v = f.querySelector("video");
 			if (v) {
@@ -1161,16 +1163,39 @@ if (cBar) {
 			{ once: true }
 		);
 	};
-	// Titel und Pfeile zuerst: beim ersten Laden warten Bilder und Videos
-	// kurz, bis die Schrift da ist (höchstens 1,5 s)
-	const fontsReady = document.fonts?.ready
-		? Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 1500))])
-		: Promise.resolve();
+	// Reihenfolge beim Laden: zuerst Schrift (vorgeladen) und das sichtbare
+	// Standbild (Bild oder Poster), erst dann Videodaten — sonst zieht das
+	// Video sofort die ganze Leitung zu, und Schrift und Standbild kommen
+	// erst nach Sekunden (in Firefox gemessen: gut 3 s nichts). Dann
+	// bekommt das sichtbare Video einen Vorsprung, danach die Standbilder
+	// der Nachbarn und des Rests, zuletzt lädt das erste Video der beiden
+	// Nachbarprojekte vor, damit dort nicht lange das Standbild steht
+	const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+	const stillOf = (h) => h.querySelector(".slider")?.activeFigure?.()?.querySelector("img, video");
+	let hold = true;
+	deck.classList.add("hold");
+	const release = () => {
+		if (!hold) return;
+		hold = false;
+		deck.classList.remove("hold");
+		warmVideos(heroes[cur]);
+		syncAll();
+	};
+	// das sichtbare Video kann loslaufen (oder es ist gar keins)
+	const canPlay = (h) =>
+		new Promise((res) => {
+			const v = stillOf(h);
+			if (!v || v.tagName !== "VIDEO" || v.readyState >= 3) return res();
+			v.addEventListener("canplay", res, { once: true });
+			v.addEventListener("error", res, { once: true });
+		});
+	const warmFirst = (h) => {
+		const v = stillOf(h);
+		if (v?.tagName === "VIDEO" && !v.closest("[data-clone]")) warm(v);
+	};
 	let order = 0;
 	const prioritize = async () => {
 		const run = ++order;
-		await fontsReady;
-		if (run !== order) return;
 		const seq = [];
 		for (let d = 0; seq.length < n; d++) {
 			for (const s of d ? [d, -d] : [0]) {
@@ -1178,13 +1203,21 @@ if (cBar) {
 				if (!seq.includes(k)) seq.push(k);
 			}
 		}
-		await loadHero(heroes[seq[0]]);
+		const h0 = heroes[seq[0]];
+		const all0 = loadHero(h0);
+		const still = stillOf(h0);
+		if (still) await Promise.race([ready(still), wait(4000)]);
+		if (run !== order) return;
+		release();
+		await Promise.race([Promise.all([all0, canPlay(h0)]), wait(5000)]);
 		if (run !== order) return;
 		await Promise.all(seq.slice(1, 3).map((k) => loadHero(heroes[k])));
 		for (const k of seq.slice(3)) {
 			if (run !== order) return;
 			await loadHero(heroes[k]);
 		}
+		if (run !== order || navigator.connection?.saveData) return;
+		for (const k of seq.slice(1, 3)) warmFirst(heroes[k]);
 	};
 
 	// Safari färbt Status- und Adressleiste (bis iOS 18 per theme-color,
@@ -1267,7 +1300,7 @@ if (cBar) {
 			h.classList.toggle("is-current", k === cur);
 			h.inert = k !== cur;
 		});
-		warmVideos(heroes[cur]);
+		if (!hold) warmVideos(heroes[cur]);
 		syncAll();
 		prioritize();
 		tint();
