@@ -142,6 +142,40 @@ main.deck > .hero.is-moving {
 main.deck > .hero.is-current {
 	transform: none;
 }
+/* Handy, vor allem Safari: die Projekte reichen randlos unter Status-
+   und Adressleiste (viewport-fit=cover, große Viewport-Höhe). Titel,
+   Knöpfe und Infofeld rechnen Leiste und Sicherheitsränder ein und
+   bleiben sichtbar. --bar: wie weit die Adressleiste gerade ins Bild
+   ragt (0, wenn sie eingefahren ist) */
+html:has(main.deck),
+body:has(main.deck) {
+	overflow: hidden;
+}
+main.deck {
+	--bar: calc(100lvh - 100dvh);
+	height: 100lvh;
+}
+main.deck > .hero {
+	height: 100lvh;
+	padding-left: max(var(--pad), env(safe-area-inset-left));
+	padding-right: max(var(--pad), env(safe-area-inset-right));
+	padding-bottom: calc(var(--pad) + env(safe-area-inset-bottom) + var(--bar));
+}
+main.deck .infobox {
+	height: calc(min(26rem, 62svh) + env(safe-area-inset-bottom) + var(--bar));
+	padding-bottom: calc(var(--pad) + env(safe-area-inset-bottom) + var(--bar));
+}
+body:has(main.deck) .topbar {
+	padding-top: max(var(--pad), calc(env(safe-area-inset-top) + 0.5rem));
+	padding-left: max(var(--pad), env(safe-area-inset-left));
+	padding-right: max(var(--pad), env(safe-area-inset-right));
+}
+body:has(main.deck) .cinema-bar {
+	bottom: calc(var(--pad) + env(safe-area-inset-bottom));
+}
+body:has(main.deck) .cinema-close {
+	top: max(var(--pad), env(safe-area-inset-top));
+}
 /* aktuelles und kommendes Projekt sind feste Grafikebenen: nichts wird
    erst beim Losfahren umgebaut (verhindert Flackern der Titelzeile) */
 main.deck > .hero.is-current,

@@ -539,6 +539,7 @@ for (const sl of document.querySelectorAll(".slider")) {
 		}
 		syncVideos();
 		showFilm(true);
+		sl.dispatchEvent(new Event("slidechange", { bubbles: true }));
 	};
 	const go = (d) => {
 		if (n < 2) return;
@@ -547,6 +548,7 @@ for (const sl of document.querySelectorAll(".slider")) {
 			set(false);
 			syncVideos();
 			showFilm(true);
+			sl.dispatchEvent(new Event("slidechange", { bubbles: true }));
 			return;
 		}
 		if (busy) return;
@@ -785,6 +787,10 @@ for (const sl of document.querySelectorAll(".slider")) {
 		c2.drawImage(glc, 0, 0);
 		frame.classList.add("lens-ready");
 		for (const c of frame.lensClones || []) copy(frame, c);
+		if (!frame.lensShown) {
+			frame.lensShown = true;
+			frame.dispatchEvent(new Event("lensrender", { bubbles: true }));
+		}
 	};
 
 	// sofort vorrechnen, sobald etwas da ist: Bilder nach dem Laden und
@@ -1063,6 +1069,39 @@ if (cBar) {
 		}
 	};
 
+	// Safari färbt Status- und Adressleiste mit theme-color: wir nehmen
+	// die Farbe vom oberen Rand des gerade sichtbaren Bildes, damit die
+	// Leisten nahtlos ins Bild übergehen
+	const themeMeta = document.querySelector('meta[name="theme-color"]');
+	const tint = () => {
+		if (!themeMeta) return;
+		const fig = heroes[cur].querySelector(".slider")?.activeFigure?.();
+		const cv = fig?.querySelector(".lens-canvas");
+		if (!cv?.width) return;
+		try {
+			const d = cv.getContext("2d").getImageData(0, 0, cv.width, Math.max(1, Math.round(cv.height * 0.03))).data;
+			let r = 0;
+			let g = 0;
+			let b = 0;
+			let k = 0;
+			for (let i = 0; i < d.length; i += 16) {
+				if (d[i + 3] < 128) continue;
+				r += d[i];
+				g += d[i + 1];
+				b += d[i + 2];
+				k++;
+			}
+			if (k) themeMeta.content = `rgb(${Math.round(r / k)}, ${Math.round(g / k)}, ${Math.round(b / k)})`;
+		} catch {}
+	};
+	deck.addEventListener("slidechange", (e) => {
+		if (heroes[cur].contains(e.target)) tint();
+	});
+	deck.addEventListener("lensrender", (e) => {
+		const fig = heroes[cur].querySelector(".slider")?.activeFigure?.();
+		if (fig?.contains(e.target)) tint();
+	});
+
 	const mark = () => {
 		heroes.forEach((h, k) => {
 			h.classList.toggle("is-current", k === cur);
@@ -1070,6 +1109,7 @@ if (cBar) {
 		});
 		syncAll();
 		prioritize();
+		tint();
 	};
 	mark();
 
