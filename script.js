@@ -529,6 +529,24 @@ for (const sl of document.querySelectorAll(".slider")) {
 	};
 	sl.syncVideos = syncVideos;
 	sl.activeFigure = () => slides.children[i];
+	// Videos starten immer von vorn, wenn man wieder hinkommt: was nicht
+	// zu sehen ist, springt auf den Anfang, und der Effekt zeigt wieder
+	// das erste Bild (aus dem Poster) — so fährt es nahtlos herein
+	const rewind = (keep) => {
+		[...slides.children].forEach((f, k) => {
+			if (k === keep || f.hasAttribute("data-clone")) return;
+			const v = f.querySelector("video");
+			const fr = f.querySelector(".work-frame");
+			if (!v || (!v.currentTime && !fr?.live)) return;
+			v.pause();
+			v.currentTime = 0;
+			if (fr) {
+				fr.live = 0;
+				fr.redraw?.();
+			}
+		});
+	};
+	sl.rewind = () => rewind(-1);
 	let busy = false;
 	let settleT = 0;
 	const settle = () => {
@@ -543,6 +561,7 @@ for (const sl of document.querySelectorAll(".slider")) {
 			set(false);
 		}
 		syncVideos();
+		rewind(i);
 		showFilm(true);
 		sl.dispatchEvent(new Event("slidechange", { bubbles: true }));
 	};
@@ -552,6 +571,7 @@ for (const sl of document.querySelectorAll(".slider")) {
 			i = ((i - 1 + d + n) % n) + 1;
 			set(false);
 			syncVideos();
+			rewind(i);
 			showFilm(true);
 			sl.dispatchEvent(new Event("slidechange", { bubbles: true }));
 			return;
@@ -808,7 +828,7 @@ for (const sl of document.querySelectorAll(".slider")) {
 			}
 		} catch {
 			// lässt sich nicht rechnen: wenigstens das Bild zeigen
-			frame.classList.add("lens-ready");
+			frame.classList.add("lens-ready", "lens-raw");
 			return;
 		}
 		gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -816,6 +836,7 @@ for (const sl of document.querySelectorAll(".slider")) {
 		c2.clearRect(0, 0, RW, RH);
 		c2.drawImage(glc, 0, 0);
 		frame.classList.add("lens-ready");
+		frame.classList.remove("lens-raw");
 		for (const c of frame.lensClones || []) copy(frame, c);
 		if (!frame.lensShown) {
 			frame.lensShown = true;
@@ -1299,6 +1320,7 @@ if (cBar) {
 		heroes.forEach((h, k) => {
 			h.classList.toggle("is-current", k === cur);
 			h.inert = k !== cur;
+			if (k !== cur) h.querySelector(".slider")?.rewind?.();
 		});
 		if (!hold) warmVideos(heroes[cur]);
 		syncAll();
