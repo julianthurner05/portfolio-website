@@ -24,6 +24,16 @@
 			"id": "0e9b409493014453861365702c85f375"
 		}
 	],
-	// Pflicht für Vorschau-Builds von Branches außer main (npx wrangler preview)
-	"previews": {}
+	// Pflicht für Vorschau-Builds von Branches außer main (npx wrangler preview).
+	// Vorschau-Versionen erben keine Bindungen: die Filme (nur lesend) teilen
+	// sich den Speicher mit der Live-Seite. SCHREIBEN bewusst nicht, sonst
+	// schriebe die Vorschau in die Live-Texte
+	"previews": {
+		"kv_namespaces": [
+			{
+				"binding": "FILME",
+				"id": "0e9b409493014453861365702c85f375"
+			}
+		]
+	}
 }
