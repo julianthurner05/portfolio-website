@@ -528,7 +528,10 @@ for (const sl of document.querySelectorAll(".slider")) {
 	sl.syncVideos = syncVideos;
 	sl.activeFigure = () => slides.children[i];
 	let busy = false;
+	let settleT = 0;
 	const settle = () => {
+		clearTimeout(settleT);
+		if (!busy) return;
 		busy = false;
 		if (i === 0) {
 			i = n;
@@ -563,6 +566,9 @@ for (const sl of document.querySelectorAll(".slider")) {
 		if (next) sl.dispatchEvent(new CustomEvent("slidestart", { bubbles: true, detail: next.cloneOf || next }));
 		i += d;
 		set(true);
+		// Rückfall, falls kein transitionend kommt (gedrosselter Tab, oder
+		// ein Wisch hat das Band schon genau ans Ziel gezogen)
+		settleT = setTimeout(settle, 800);
 		// das kommende Video läuft schon beim Hereinschieben
 		syncVideos();
 	};
