@@ -452,10 +452,8 @@ for (const sl of document.querySelectorAll(".slider")) {
 		const last = real[n - 1].cloneNode(true);
 		for (const c of [first, last]) {
 			c.removeAttribute("data-film");
-			for (const v of c.querySelectorAll("video")) {
-				v.removeAttribute("autoplay");
-				v.preload = "auto";
-			}
+			c.dataset.clone = "";
+			for (const v of c.querySelectorAll("video")) v.removeAttribute("autoplay");
 		}
 		slides.appendChild(first);
 		slides.insertBefore(last, slides.firstChild);
@@ -495,6 +493,7 @@ for (const sl of document.querySelectorAll(".slider")) {
 		});
 	};
 	sl.syncVideos = syncVideos;
+	sl.activeFigure = () => slides.children[i];
 	let busy = false;
 	const settle = () => {
 		busy = false;
@@ -723,9 +722,9 @@ for (const sl of document.querySelectorAll(".slider")) {
 		c2.drawImage(glc, 0, 0);
 	};
 
-	// alles sofort vorrechnen: Bilder, sobald sie geladen und dekodiert
-	// sind, Videos ab dem ersten Bild; danach rechnen nur laufende Videos
-	// weiter (es läuft ohnehin nur, was sichtbar ist)
+	// sofort vorrechnen, sobald etwas da ist: Bilder nach dem Laden und
+	// Dekodieren, Videos ab dem ersten Bild; danach rechnen nur laufende
+	// Videos weiter (es läuft ohnehin nur, was sichtbar ist)
 	for (const f of frames) {
 		const cv = document.createElement("canvas");
 		cv.className = "lens-canvas";
@@ -735,10 +734,14 @@ for (const sl of document.querySelectorAll(".slider")) {
 		const m = f.querySelector("img, video");
 		if (!m) continue;
 		if (m.tagName === "IMG") {
-			const go = () => render(f);
-			(m.decode ? m.decode() : Promise.reject())
-				.then(go)
-				.catch(() => (m.complete ? go() : m.addEventListener("load", go, { once: true })));
+			// Quelle kommt evtl. erst später (Laden nach Vorrang): bei jedem
+			// load dekodieren und rechnen
+			const go = () => {
+				if (!m.naturalWidth) return;
+				(m.decode ? m.decode() : Promise.resolve()).catch(() => {}).then(() => render(f));
+			};
+			m.addEventListener("load", go);
+			if (m.complete) go();
 			continue;
 		}
 		if (m.readyState >= 2) render(f);
@@ -880,12 +883,82 @@ if (cBar) {
 	const syncAll = () => {
 		for (const sl of deck.querySelectorAll(".slider")) sl.syncVideos?.();
 	};
+	// Laden nach Vorrang: erst das aktuelle Projekt, dann seine beiden
+	// Nachbarn, dann der Rest nach Entfernung. Bilder tragen ihre Quelle
+	// in data-src, Videos warten mit preload="none", bis sie dran sind;
+	// ein Wechsel ordnet die Reihenfolge um das neue Projekt neu
+	const started = new Map();
+	const ready = (el) =>
+		new Promise((res) => {
+			const t = setTimeout(res, 12000);
+			const ok = () => {
+				clearTimeout(t);
+				res();
+			};
+			if (el.tagName === "IMG") {
+				if (el.complete && el.naturalWidth) return ok();
+				el.addEventListener("load", ok, { once: true });
+			} else {
+				if (el.readyState >= 3) return ok();
+				el.addEventListener("canplaythrough", ok, { once: true });
+			}
+			el.addEventListener("error", ok, { once: true });
+		});
+	const loadHero = (h) => {
+		if (started.has(h)) return started.get(h);
+		// das gerade sichtbare Bild des Projekts zuerst, der Rest danach
+		const active = h.querySelector(".slider")?.activeFigure?.();
+		const media = [...h.querySelectorAll(".work-frame img, .work-frame video")].sort(
+			(a, b) => (active?.contains(b) ? 1 : 0) - (active?.contains(a) ? 1 : 0)
+		);
+		const wait = [];
+		for (const el of media) {
+			// Kopien fürs nahtlose Weiterblättern: Bilder kommen aus dem Cache,
+			// Videos laden nur Eckdaten statt die ganze Datei ein zweites Mal
+			const clone = !!el.closest("[data-clone]");
+			if (el.tagName === "IMG") {
+				el.fetchPriority = active?.contains(el) ? "high" : "low";
+				if (el.dataset.src && !el.getAttribute("src")) el.src = el.dataset.src;
+			} else {
+				const want = clone ? "metadata" : "auto";
+				if (el.preload !== want) {
+					el.preload = want;
+					// steht das Video still und hat noch nichts geladen, anstoßen
+					if (el.paused && el.readyState === 0 && el.networkState !== el.NETWORK_LOADING) el.load();
+				}
+			}
+			if (!clone) wait.push(el);
+		}
+		const p = Promise.all(wait.map(ready));
+		started.set(h, p);
+		return p;
+	};
+	let order = 0;
+	const prioritize = async () => {
+		const run = ++order;
+		const seq = [];
+		for (let d = 0; seq.length < n; d++) {
+			for (const s of d ? [d, -d] : [0]) {
+				const k = (((cur + s) % n) + n) % n;
+				if (!seq.includes(k)) seq.push(k);
+			}
+		}
+		await loadHero(heroes[seq[0]]);
+		if (run !== order) return;
+		await Promise.all(seq.slice(1, 3).map((k) => loadHero(heroes[k])));
+		for (const k of seq.slice(3)) {
+			if (run !== order) return;
+			await loadHero(heroes[k]);
+		}
+	};
+
 	const mark = () => {
 		heroes.forEach((h, k) => {
 			h.classList.toggle("is-current", k === cur);
 			h.inert = k !== cur;
 		});
 		syncAll();
+		prioritize();
 	};
 	mark();
 
@@ -913,6 +986,7 @@ if (cBar) {
 			if (heroes[cur].id) history.replaceState(null, "", "#" + heroes[cur].id);
 		};
 		to.inert = false;
+		loadHero(to);
 		to.classList.add("is-moving");
 		// das kommende Projekt spielt sein Video schon beim Hereinfahren
 		to.querySelector(".slider")?.syncVideos?.();

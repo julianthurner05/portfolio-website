@@ -671,6 +671,11 @@ body.listening .track.current {
 	object-fit: cover;
 	display: block;
 }
+/* noch nicht geladene Bilder (Quelle kommt nach Vorrang, script.js)
+   zeigen weder Rahmen noch Alternativtext */
+.work-frame img:not([src]) {
+	visibility: hidden;
+}
 /* im Kino zählt der ganze Film, nicht das volle Format */
 body.cinema .work-frame.cinema-stage video {
 	object-fit: contain;
