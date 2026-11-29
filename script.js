@@ -693,9 +693,9 @@ for (const sl of document.querySelectorAll(".slider")) {
 	const render = (frame, bmp) => {
 		if (frame.cloneSrc) return copy(frame.cloneSrc, frame);
 		const m = frame.querySelector("img, video");
-		const mw = m.naturalWidth || m.videoWidth;
-		const mh = m.naturalHeight || m.videoHeight;
-		if (!mw || !mh || (m.tagName === "VIDEO" && m.readyState < 2)) return;
+		const mw = bmp ? bmp.width : m.naturalWidth || m.videoWidth;
+		const mh = bmp ? bmp.height : m.naturalHeight || m.videoHeight;
+		if (!mw || !mh || (!bmp && m.tagName === "VIDEO" && m.readyState < 2)) return;
 		const W = frame.clientWidth;
 		const H = frame.clientHeight;
 		if (!W || !H) return;
@@ -788,6 +788,22 @@ for (const sl of document.querySelectorAll(".slider")) {
 			if (m.complete) go();
 			continue;
 		}
+		// bis echte Videobilder da sind, Effekt aus dem Poster vorrechnen
+		const fromPoster = () => {
+			if (m.readyState >= 2 || !m.poster || !window.createImageBitmap) return;
+			const p = new Image();
+			p.decoding = "async";
+			p.src = m.poster;
+			p.onload = () =>
+				createImageBitmap(p)
+					.then((bmp) => {
+						if (m.readyState < 2) render(f, bmp);
+						bmp.close();
+					})
+					.catch(() => {});
+		};
+		m.addEventListener("posterset", fromPoster);
+		fromPoster();
 		if (m.readyState >= 2) render(f);
 		m.addEventListener("loadeddata", () => render(f));
 		m.addEventListener("seeked", () => render(f));
@@ -950,10 +966,13 @@ if (cBar) {
 		});
 	const loadHero = (h) => {
 		if (started.has(h)) return started.get(h);
-		// das gerade sichtbare Bild des Projekts zuerst, der Rest danach
+		// das gerade sichtbare Bild und seine beiden Nachbarn (die nach einem
+		// Pfeildruck hereinkommen) zuerst und mit hoher Priorität, der Rest danach
 		const active = h.querySelector(".slider")?.activeFigure?.();
+		const near = [active, active?.previousElementSibling, active?.nextElementSibling].filter(Boolean);
+		const isNear = (el) => near.some((f) => f.contains(el));
 		const media = [...h.querySelectorAll(".work-frame img, .work-frame video")].sort(
-			(a, b) => (active?.contains(b) ? 1 : 0) - (active?.contains(a) ? 1 : 0)
+			(a, b) => (isNear(b) ? 1 : 0) - (isNear(a) ? 1 : 0)
 		);
 		const wait = [];
 		for (const el of media) {
@@ -961,9 +980,15 @@ if (cBar) {
 			// Videos laden nur Eckdaten statt die ganze Datei ein zweites Mal
 			const clone = !!el.closest("[data-clone]");
 			if (el.tagName === "IMG") {
-				el.fetchPriority = active?.contains(el) ? "high" : "low";
+				el.fetchPriority = isNear(el) ? "high" : "low";
 				if (el.dataset.src && !el.getAttribute("src")) el.src = el.dataset.src;
 			} else {
+				// Standbild des ersten Videobilds: daraus rechnet der Effekt vorab,
+				// auch wo der Browser das Video erst beim Abspielen lädt (Safari)
+				if (el.dataset.poster && !el.getAttribute("poster")) {
+					el.poster = el.dataset.poster;
+					el.dispatchEvent(new Event("posterset"));
+				}
 				const want = clone ? "metadata" : "auto";
 				if (el.preload !== want) {
 					el.preload = want;
