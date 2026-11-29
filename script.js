@@ -454,7 +454,7 @@ for (const sl of document.querySelectorAll(".slider")) {
 			c.removeAttribute("data-film");
 			for (const v of c.querySelectorAll("video")) {
 				v.removeAttribute("autoplay");
-				v.preload = "metadata";
+				v.preload = "auto";
 			}
 		}
 		slides.appendChild(first);
@@ -651,7 +651,7 @@ for (const sl of document.querySelectorAll(".slider")) {
 	const sctx = small.getContext("2d");
 	const u = (n) => gl.getUniformLocation(prog, n);
 	gl.uniform1i(u("t"), 0);
-	gl.uniform1i(u("tb"), 1);
+	const uTb = u("tb");
 	gl.uniform1f(u("twist"), 0.02);
 	gl.uniform1f(u("spin"), 0.006);
 	gl.uniform1f(u("smear"), 0.015);
@@ -694,19 +694,26 @@ for (const sl of document.querySelectorAll(".slider")) {
 		gl.uniform2f(uCrop, ma > fa ? fa / ma : 1, ma > fa ? 1 : ma / fa);
 		gl.uniform2f(uPx, 1 / W, 1 / H);
 		gl.uniform1f(uAspect, fa);
-		const sw = Math.max(1, Math.round(mw / 2));
-		const sh = Math.max(1, Math.round(mh / 2));
-		if (small.width !== sw || small.height !== sh) {
-			small.width = sw;
-			small.height = sh;
-		}
-		sctx.imageSmoothingQuality = "high";
+		// Videos tasten die Unschärfe direkt im Bild ab (spart pro Frame
+		// das Verkleinern), Bilder einmalig in einer halb so großen Kopie
 		try {
-			sctx.drawImage(m, 0, 0, sw, sh);
 			gl.activeTexture(gl.TEXTURE0);
 			gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, m);
-			gl.activeTexture(gl.TEXTURE1);
-			gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, small);
+			if (isVid) {
+				gl.uniform1i(uTb, 0);
+			} else {
+				const sw = Math.max(1, Math.round(mw / 2));
+				const sh = Math.max(1, Math.round(mh / 2));
+				if (small.width !== sw || small.height !== sh) {
+					small.width = sw;
+					small.height = sh;
+				}
+				sctx.imageSmoothingQuality = "high";
+				sctx.drawImage(m, 0, 0, sw, sh);
+				gl.activeTexture(gl.TEXTURE1);
+				gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, small);
+				gl.uniform1i(uTb, 1);
+			}
 		} catch {
 			return;
 		}
@@ -716,39 +723,32 @@ for (const sl of document.querySelectorAll(".slider")) {
 		c2.drawImage(glc, 0, 0);
 	};
 
-	// nur sichtbare Figuren rechnen fortlaufend (laufende Videos)
-	const seen = new Set();
-	const io = new IntersectionObserver((entries) => {
-		for (const e of entries) {
-			if (e.isIntersecting) {
-				seen.add(e.target);
-				render(e.target);
-			} else {
-				seen.delete(e.target);
-			}
-		}
-	});
+	// alles sofort vorrechnen: Bilder, sobald sie geladen und dekodiert
+	// sind, Videos ab dem ersten Bild; danach rechnen nur laufende Videos
+	// weiter (es läuft ohnehin nur, was sichtbar ist)
 	for (const f of frames) {
 		const cv = document.createElement("canvas");
 		cv.className = "lens-canvas";
 		cv.setAttribute("aria-hidden", "true");
 		f.appendChild(cv);
 		f.lensCanvas = cv;
-		io.observe(f);
 		const m = f.querySelector("img, video");
 		if (!m) continue;
 		if (m.tagName === "IMG") {
-			if (m.complete) render(f);
-			else m.addEventListener("load", () => render(f));
+			const go = () => render(f);
+			(m.decode ? m.decode() : Promise.reject())
+				.then(go)
+				.catch(() => (m.complete ? go() : m.addEventListener("load", go, { once: true })));
 			continue;
 		}
+		if (m.readyState >= 2) render(f);
 		m.addEventListener("loadeddata", () => render(f));
 		m.addEventListener("seeked", () => render(f));
 		const frameCb = m.requestVideoFrameCallback
 			? (cb) => m.requestVideoFrameCallback(cb)
 			: (cb) => requestAnimationFrame(cb);
 		const tick = () => {
-			if (seen.has(f) && !m.paused) render(f);
+			if (!m.paused) render(f);
 			frameCb(tick);
 		};
 		frameCb(tick);
@@ -870,8 +870,10 @@ if (cBar) {
 	if (heroes.length < 2) return;
 	deck.classList.add("deck");
 	const n = heroes.length;
-	const DUR = reduceMotion ? 0 : 1000;
-	const EASE = "cubic-bezier(0.65, 0, 0.35, 1)";
+	// kurz und mit schnellem Start, damit der Wechsel sofort auf die
+	// Geste antwortet und weich ausläuft
+	const DUR = reduceMotion ? 0 : 750;
+	const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
 	let cur = Math.max(0, heroes.findIndex((h) => "#" + h.id === location.hash));
 	let moving = false;
 
@@ -943,26 +945,33 @@ if (cBar) {
 		mark();
 	});
 
-	// Rad und Trackpad: eine Geste = ein Projekt. Nach dem Wechsel ist
-	// gesperrt, bis das Rad kurz ruht, damit der Trackpad-Schwung nicht
-	// gleich das übernächste holt
+	// Rad und Trackpad: eine Geste = ein Projekt. Der Trackpad-Schwung
+	// danach wird geschluckt; eine neue Geste erkennt man daran, dass das
+	// Rad kurz ruht oder die Ausschläge wieder deutlich größer werden
 	let acc = 0;
 	let blocked = false;
 	let quietT = 0;
+	let last = 0;
 	addEventListener(
 		"wheel",
 		(e) => {
 			if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
 			if (e.target.closest?.(".infobox")) return;
 			e.preventDefault();
+			const d = Math.abs(e.deltaY);
 			clearTimeout(quietT);
 			quietT = setTimeout(() => {
 				blocked = false;
 				acc = 0;
-			}, 200);
+			}, 120);
+			if (blocked && !moving && d > last * 1.6 + 4) {
+				blocked = false;
+				acc = 0;
+			}
+			last = d;
 			if (moving || blocked) return;
 			acc += e.deltaY;
-			if (Math.abs(acc) > 30) {
+			if (Math.abs(acc) > 24) {
 				blocked = true;
 				go(acc > 0 ? 1 : -1);
 				acc = 0;
