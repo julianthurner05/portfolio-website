@@ -1305,6 +1305,13 @@ form.contact button {
 	border: 1.5px solid var(--black);
 	transition: opacity 0.3s ease, width 0.25s ease, height 0.25s ease;
 }
+/* Design: über den Bildern und Filmen ist der Cursor weiß */
+body:has(main.deck) #cursor {
+	background: #fff;
+}
+body:has(main.deck) #cursor-ring {
+	border-color: #fff;
+}
 body.cursor-hover #cursor-ring {
 	width: 56px;
 	height: 56px;
