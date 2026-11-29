@@ -17,6 +17,11 @@
 		{
 			"binding": "SCHREIBEN",
 			"id": "552ec381ebbe40c8a5249d184426bba3"
+		},
+		// Ganze Filme in Stücken zu 4 MiB (worker.js, /film/…)
+		{
+			"binding": "FILME",
+			"id": "0e9b409493014453861365702c85f375"
 		}
 	],
 	// Pflicht für Vorschau-Builds von Branches außer main (npx wrangler preview)

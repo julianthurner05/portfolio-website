@@ -882,15 +882,50 @@ const fadeAudioIn = (v, dur = 1400) => {
 	};
 	cinemaFadeRaf = requestAnimationFrame(step);
 };
+// Ganzer Film statt Schleife: Figuren mit data-film-src (z. B. der
+// 10-Minuten-Film von Liebes Tagebuch) spielen im Kino einen eigenen
+// Player; die Schleife pausiert solange. Ohne data-film-src läuft die
+// Schleife selbst mit Ton. Lädt der Film nicht, springt die Schleife ein
+let player = null;
+let cinemaLoop = null;
+const getPlayer = () => {
+	if (!player) {
+		player = document.createElement("video");
+		player.className = "cinema-player";
+		player.playsInline = true;
+		player.preload = "none";
+		document.body.appendChild(player);
+		player.addEventListener("error", () => {
+			if (cinemaVideo !== player || !cinemaLoop) return;
+			player.classList.remove("on");
+			cinemaVideo = cinemaLoop;
+			fadeAudioIn(cinemaVideo);
+			cinemaVideo.play().catch(() => {});
+		});
+	}
+	return player;
+};
 const closeCinema = () => {
 	if (!cinemaVideo) return;
 	cancelAnimationFrame(cinemaFadeRaf);
 	document.body.classList.remove("cinema");
 	cinemaFrame.classList.remove("cinema-stage");
-	cinemaVideo.muted = true;
-	cinemaVideo.volume = 1;
+	if (cinemaVideo === player) {
+		player.pause();
+		player.classList.remove("on");
+	} else {
+		cinemaVideo.muted = true;
+		cinemaVideo.volume = 1;
+	}
+	// die Schleife läuft stumm weiter
+	if (cinemaLoop) {
+		cinemaLoop.muted = true;
+		cinemaLoop.volume = 1;
+		cinemaLoop.play().catch(() => {});
+	}
 	cinemaVideo = null;
 	cinemaFrame = null;
+	cinemaLoop = null;
 };
 for (const btn of document.querySelectorAll(".film-btn")) {
 	btn.addEventListener("click", () => {
@@ -901,7 +936,18 @@ for (const btn of document.querySelectorAll(".film-btn")) {
 			hero.querySelector(".more").setAttribute("aria-expanded", "false");
 		}
 		cinemaFrame = btn.figure.querySelector(".work-frame");
-		cinemaVideo = cinemaFrame.querySelector("video");
+		cinemaLoop = cinemaFrame.querySelector("video");
+		const src = btn.figure.dataset.filmSrc;
+		if (src) {
+			const p = getPlayer();
+			if (p.getAttribute("src") !== src) p.src = src;
+			if (p.ended) p.currentTime = 0;
+			cinemaLoop.pause();
+			p.classList.add("on");
+			cinemaVideo = p;
+		} else {
+			cinemaVideo = cinemaLoop;
+		}
 		cinemaFrame.classList.add("cinema-stage");
 		document.body.classList.add("cinema");
 		fadeAudioIn(cinemaVideo);
@@ -1097,6 +1143,7 @@ if (cBar) {
 			themeMeta.content = c;
 			// Safari 26 nimmt statt theme-color den Seitenhintergrund
 			document.documentElement.style.backgroundColor = c;
+			document.body.style.backgroundColor = c;
 		} catch {}
 	};
 	deck.addEventListener("slidechange", (e) => {
@@ -1236,10 +1283,12 @@ if (cBar) {
 		},
 		{ passive: true }
 	);
-	deck.addEventListener(
+	// nirgends scrollen lassen (unter iOS ist die Seite etwas höher als
+	// der Bildschirm, damit das Bild unter die Adressleiste reicht)
+	document.addEventListener(
 		"touchmove",
 		(e) => {
-			if (ty !== null) e.preventDefault();
+			if (!e.target.closest?.(".infobox")) e.preventDefault();
 		},
 		{ passive: false }
 	);

@@ -142,41 +142,50 @@ main.deck > .hero.is-moving {
 main.deck > .hero.is-current {
 	transform: none;
 }
-/* Handy, vor allem Safari: die Projekte reichen randlos unter Status-
-   und Adressleiste (viewport-fit=cover, große Viewport-Höhe). Titel,
-   Knöpfe und Infofeld rechnen Leiste und Sicherheitsränder ein und
-   bleiben sichtbar. --bar: wie weit die Adressleiste gerade ins Bild
-   ragt (0, wenn sie eingefahren ist) */
-html:has(main.deck) {
-	/* Safari 26 färbt seine Leisten mit dem Seitenhintergrund (theme-color
-	   zählt dort nicht mehr); script.js setzt ihn auf die Farbe vom oberen
-	   Rand des aktuellen Bildes, bis dahin dunkel statt Papierweiß */
+/* Handy, vor allem Safari: die Projekte reichen randlos bis an den
+   unteren Bildschirmrand unter die Adressleiste; oben färbt Safari den
+   Streifen hinter der Statusleiste mit dem Seitenhintergrund, und den
+   setzt script.js auf die Farbe vom oberen Bildrand.
+   Safari 26 regeln: keine festen (position: fixed) Elemente an den
+   Rändern — deren Farbe zieht Safari sonst als Balken unter die Leisten,
+   und unter die Leisten zeichnet es sie nicht. Deshalb liegt das
+   Karussell im normalen Fluss (gescrollt wird ohnehin nicht).
+   --bar: wie weit die Adressleiste gerade ins Bild ragt; --extra: unter
+   iOS reicht das Karussell so weit über die große Viewport-Höhe hinaus,
+   dass es auch hinter der schwebenden Leiste bis zum Rand läuft */
+html:has(main.deck),
+body:has(main.deck) {
 	background: #141414;
+	overscroll-behavior: none;
 }
-html:has(body.cinema) {
+html:has(body.cinema),
+body.cinema:has(main.deck) {
 	background: #000 !important;
 }
 main.deck {
 	--bar: calc(100lvh - 100dvh);
-	/* fest über den ganzen Bildschirm, damit es auch unter der
-	   schwebenden Safari-Leiste und der Statusleiste weiterläuft */
-	position: fixed;
-	top: 0;
-	left: 0;
-	right: 0;
-	height: 100lvh;
+	--extra: 0px;
+	position: relative;
+	height: calc(100lvh + var(--extra));
+}
+@supports (-webkit-touch-callout: none) {
+	main.deck {
+		--extra: 5rem;
+	}
 }
 main.deck > .hero {
-	height: 100lvh;
+	height: calc(100lvh + var(--extra));
 	padding-left: max(var(--pad), env(safe-area-inset-left));
 	padding-right: max(var(--pad), env(safe-area-inset-right));
-	padding-bottom: calc(var(--pad) + env(safe-area-inset-bottom) + var(--bar));
+	padding-bottom: calc(var(--pad) + env(safe-area-inset-bottom) + var(--bar) + var(--extra));
 }
 main.deck .infobox {
-	height: calc(min(26rem, 62svh) + env(safe-area-inset-bottom) + var(--bar));
-	padding-bottom: calc(var(--pad) + env(safe-area-inset-bottom) + var(--bar));
+	height: calc(min(26rem, 62svh) + env(safe-area-inset-bottom) + var(--bar) + var(--extra));
+	padding-bottom: calc(var(--pad) + env(safe-area-inset-bottom) + var(--bar) + var(--extra));
 }
 body:has(main.deck) .topbar {
+	/* nicht fest: Safari 26 würde sie als Kopfleiste erkennen */
+	position: absolute;
 	padding-top: max(var(--pad), calc(env(safe-area-inset-top) + 0.5rem));
 	padding-left: max(var(--pad), env(safe-area-inset-left));
 	padding-right: max(var(--pad), env(safe-area-inset-right));
@@ -186,6 +195,37 @@ body:has(main.deck) .cinema-bar {
 }
 body:has(main.deck) .cinema-close {
 	top: max(var(--pad), env(safe-area-inset-top));
+}
+/* Kino-Elemente außerhalb des Kinos ganz weg (nicht nur durchsichtig),
+   damit Safari sie nicht als feste Leisten am Rand mitzählt */
+body:not(.cinema) .cinema-bar,
+body:not(.cinema) .cinema-close {
+	visibility: hidden;
+	transition: opacity 0.8s ease, visibility 0s 0.8s;
+}
+body.cinema .cinema-bar,
+body.cinema .cinema-close {
+	visibility: visible;
+}
+/* ganzer Film im Kino (script.js, data-film-src) */
+.cinema-player {
+	position: fixed;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	object-fit: contain;
+	background: #000;
+	z-index: 34;
+	opacity: 0;
+	visibility: hidden;
+	pointer-events: none;
+	transition: opacity 0.8s ease, visibility 0s 0.8s;
+}
+body.cinema .cinema-player.on {
+	opacity: 1;
+	visibility: visible;
+	pointer-events: auto;
+	transition: opacity 0.8s ease, visibility 0s;
 }
 /* aktuelles und kommendes Projekt sind feste Grafikebenen: nichts wird
    erst beim Losfahren umgebaut (verhindert Flackern der Titelzeile) */
@@ -1274,8 +1314,8 @@ form.contact button {
 	}
 }
 
-/* Cursor-Duo: schneller Punkt, träger Ring, immer schwarz; der
-   Systemzeiger ist komplett aus */
+/* Cursor-Duo: schneller Punkt, träger Ring, beides invertiert
+   über dem Untergrund; der Systemzeiger ist komplett aus */
 @media (pointer: fine) {
 	*,
 	*::before,
@@ -1291,26 +1331,20 @@ form.contact button {
 	border-radius: 50%;
 	pointer-events: none;
 	z-index: 40;
+	mix-blend-mode: difference;
 	opacity: 0;
 }
 #cursor {
 	width: 8px;
 	height: 8px;
-	background: var(--black);
+	background: #fff;
 	transition: opacity 0.3s ease, width 0.25s ease, height 0.25s ease;
 }
 #cursor-ring {
 	width: 36px;
 	height: 36px;
-	border: 1.5px solid var(--black);
+	border: 1.5px solid #fff;
 	transition: opacity 0.3s ease, width 0.25s ease, height 0.25s ease;
-}
-/* Design: über den Bildern und Filmen ist der Cursor weiß */
-body:has(main.deck) #cursor {
-	background: #fff;
-}
-body:has(main.deck) #cursor-ring {
-	border-color: #fff;
 }
 body.cursor-hover #cursor-ring {
 	width: 56px;

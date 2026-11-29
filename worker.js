@@ -38,6 +38,7 @@ export default {
 			return new Response("so nicht", { status: 405 });
 		}
 		if (url.pathname.startsWith("/media/")) return serveMedia(request, env, url);
+		if (url.pathname.startsWith("/film/")) return serveFilm(request, env, url);
 		return env.ASSETS.fetch(request);
 	},
 };
@@ -106,5 +107,81 @@ async function serveMedia(request, env, url) {
 		},
 	});
 	res.body.pipeTo(writable).catch(() => {});
+	return new Response(readable, { status: 206, headers });
+}
+
+// Ganze Filme (zu groß für die Website-Dateien, die höchstens 25 MiB
+// haben dürfen) liegen in Stücken im KV-Speicher FILME: "<name>/0",
+// "<name>/1", … und "<name>/meta" mit {size, chunk, count, type}. Hier
+// werden sie wieder zu einer einzigen Datei mit Byte-Ranges zusammen-
+// gesetzt. Eine Teil-Anfrage bekommt höchstens bis zum Ende des Stücks,
+// in dem sie beginnt; den Rest fordert der Browser von selbst nach
+async function serveFilm(request, env, url) {
+	if (request.method !== "GET" && request.method !== "HEAD") {
+		return new Response("so nicht", { status: 405, headers: { allow: "GET, HEAD" } });
+	}
+	const name = decodeURIComponent(url.pathname.slice("/film/".length));
+	const meta = env.FILME && name && (await env.FILME.get(`${name}/meta`, { type: "json", cacheTtl: 3600 }));
+	if (!meta) return new Response("nicht da", { status: 404 });
+	const { size, chunk, count } = meta;
+	const headers = new Headers({
+		"content-type": meta.type || "video/mp4",
+		"accept-ranges": "bytes",
+		"cache-control": "public, max-age=86400",
+	});
+	const stueck = (k) => env.FILME.get(`${name}/${k}`, { type: "stream", cacheTtl: 86400 });
+
+	const m = /^bytes=(\d*)-(\d*)$/.exec((request.headers.get("range") || "").trim());
+	if (!m || (m[1] === "" && m[2] === "")) {
+		// ohne Range: alle Stücke nacheinander
+		headers.set("content-length", String(size));
+		if (request.method === "HEAD") return new Response(null, { status: 200, headers });
+		const { readable, writable } = new TransformStream();
+		(async () => {
+			for (let k = 0; k < count; k++) {
+				const s = await stueck(k);
+				if (!s) throw new Error(`Stück ${k} fehlt`);
+				await s.pipeTo(writable, { preventClose: true });
+			}
+			await writable.close();
+		})().catch((e) => writable.abort(e));
+		return new Response(readable, { status: 200, headers });
+	}
+
+	let start;
+	let end;
+	if (m[1] === "") {
+		start = Math.max(0, size - Number(m[2]));
+		end = size - 1;
+	} else {
+		start = Number(m[1]);
+		end = m[2] === "" ? size - 1 : Math.min(Number(m[2]), size - 1);
+	}
+	if (start >= size || start > end) {
+		headers.set("content-range", `bytes */${size}`);
+		return new Response(null, { status: 416, headers });
+	}
+	const k = Math.floor(start / chunk);
+	end = Math.min(end, Math.min(size, (k + 1) * chunk) - 1);
+	headers.set("content-range", `bytes ${start}-${end}/${size}`);
+	headers.set("content-length", String(end - start + 1));
+	if (request.method === "HEAD") return new Response(null, { status: 206, headers });
+
+	const s = await stueck(k);
+	if (!s) return new Response("Stück fehlt", { status: 502 });
+	const from = start - k * chunk;
+	const to = end - k * chunk;
+	let pos = 0;
+	const { readable, writable } = new TransformStream({
+		transform(c, ctrl) {
+			const a = pos;
+			const b = pos + c.byteLength;
+			pos = b;
+			if (b <= from) return;
+			ctrl.enqueue(c.subarray(Math.max(0, from - a), Math.min(c.byteLength, to + 1 - a)));
+			if (b > to) ctrl.terminate();
+		},
+	});
+	s.pipeTo(writable).catch(() => {});
 	return new Response(readable, { status: 206, headers });
 }
