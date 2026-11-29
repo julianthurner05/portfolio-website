@@ -1268,8 +1268,8 @@ form.contact button {
 	}
 }
 
-/* Cursor-Duo: schneller Punkt, träger Ring, beides invertiert
-   über dem Untergrund; der Systemzeiger ist komplett aus */
+/* Cursor-Duo: schneller Punkt, träger Ring, immer schwarz; der
+   Systemzeiger ist komplett aus */
 @media (pointer: fine) {
 	*,
 	*::before,
@@ -1285,19 +1285,18 @@ form.contact button {
 	border-radius: 50%;
 	pointer-events: none;
 	z-index: 40;
-	mix-blend-mode: difference;
 	opacity: 0;
 }
 #cursor {
 	width: 8px;
 	height: 8px;
-	background: #fff;
+	background: var(--black);
 	transition: opacity 0.3s ease, width 0.25s ease, height 0.25s ease;
 }
 #cursor-ring {
 	width: 36px;
 	height: 36px;
-	border: 1.5px solid #fff;
+	border: 1.5px solid var(--black);
 	transition: opacity 0.3s ease, width 0.25s ease, height 0.25s ease;
 }
 body.cursor-hover #cursor-ring {
