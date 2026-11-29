@@ -46,20 +46,32 @@ export default {
 // Medien mit Byte-Ranges: der Asset-Server liefert auf "Range" immer die
 // ganze Datei (200); Safari braucht aber 206 mit Content-Range, sonst
 // spielt es Videos nicht. Wir holen die Datei vom Asset-Server und geben
-// gestreamt nur den gewünschten Ausschnitt weiter
+// gestreamt nur den gewünschten Ausschnitt weiter.
+// Hat der Browser die Datei schon (If-None-Match), kommt nur "304
+// unverändert" zurück — sonst lüde jeder Besuch alle Medien neu
 async function serveMedia(request, env, url) {
 	if (request.method !== "GET" && request.method !== "HEAD") {
 		return new Response("so nicht", { status: 405, headers: { allow: "GET, HEAD" } });
 	}
-	const res = await env.ASSETS.fetch(new Request(url.toString(), { method: "GET" }));
+	const cond = new Headers();
+	for (const h of ["if-none-match", "if-modified-since"]) {
+		const v = request.headers.get(h);
+		if (v) cond.set(h, v);
+	}
+	const res = await env.ASSETS.fetch(new Request(url.toString(), { method: "GET", headers: cond }));
 	const headers = new Headers(res.headers);
 	headers.set("accept-ranges", "bytes");
+	if (res.status === 304) return new Response(null, { status: 304, headers });
 	const ganz = () => new Response(request.method === "HEAD" ? null : res.body, { status: res.status, headers });
 	if (!res.ok || !res.body) return ganz();
 
 	// nur ein einzelner Bereich; mehrere oder kaputte -> ganze Datei
 	const m = /^bytes=(\d*)-(\d*)$/.exec((request.headers.get("range") || "").trim());
 	if (!m || (m[1] === "" && m[2] === "")) return ganz();
+	// If-Range: hat sich die Datei inzwischen geändert, die ganze neue
+	// statt eines Ausschnitts, der nicht mehr zum Rest passt
+	const ifRange = request.headers.get("if-range");
+	if (ifRange && ifRange !== res.headers.get("etag")) return ganz();
 
 	// Größe aus dem Header; fehlt sie (die Bindung schickt sie nicht
 	// immer mit), einmal ganz lesen — Medien sind ohnehin < 25 MiB

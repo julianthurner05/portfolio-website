@@ -1080,24 +1080,32 @@ if (cBar) {
 	};
 	// Laden nach Vorrang: erst das aktuelle Projekt, dann seine beiden
 	// Nachbarn, dann der Rest nach Entfernung. Bilder tragen ihre Quelle
-	// in data-src, Videos warten mit preload="none", bis sie dran sind;
-	// ein Wechsel ordnet die Reihenfolge um das neue Projekt neu
+	// in data-src, Videos warten mit preload="none". Von jedem Projekt
+	// kommen früh die Bilder und die Standbilder der Videos (daraus rechnet
+	// der Effekt); Videodaten lädt nur das Projekt, das gerade zu sehen
+	// ist — sonst zögen die Videos aller Projekte (zig MB) im Hintergrund
+	// die Leitung zu
 	const started = new Map();
+	// fertig heißt: Bild da und Effekt gerechnet (bei Videos aus dem
+	// Standbild). Auf Videodaten wartet die Kette nicht: iOS lädt Videos,
+	// die nicht laufen, gar nicht vor, und alles dahinter stünde still
 	const ready = (el) =>
 		new Promise((res) => {
-			const t = setTimeout(res, 12000);
-			const ok = () => {
+			const frame = el.closest(".work-frame");
+			if (!frame || frame.classList.contains("lens-ready")) return res();
+			let mo = null;
+			let t = 0;
+			const done = () => {
+				mo?.disconnect();
 				clearTimeout(t);
 				res();
 			};
-			if (el.tagName === "IMG") {
-				if (el.complete && el.naturalWidth) return ok();
-				el.addEventListener("load", ok, { once: true });
-			} else {
-				if (el.readyState >= 3) return ok();
-				el.addEventListener("canplaythrough", ok, { once: true });
-			}
-			el.addEventListener("error", ok, { once: true });
+			mo = new MutationObserver(() => {
+				if (frame.classList.contains("lens-ready")) done();
+			});
+			mo.observe(frame, { attributes: true, attributeFilter: ["class"] });
+			t = setTimeout(done, 10000);
+			el.addEventListener("error", done, { once: true });
 		});
 	const loadHero = (h) => {
 		if (started.has(h)) return started.get(h);
@@ -1112,30 +1120,46 @@ if (cBar) {
 		const wait = [];
 		for (const el of media) {
 			// Kopien fürs nahtlose Weiterblättern: Bilder kommen aus dem Cache,
-			// Videos laden nur Eckdaten statt die ganze Datei ein zweites Mal
+			// Videos zeigen nur das Effektbild ihres Originals
 			const clone = !!el.closest("[data-clone]");
 			if (el.tagName === "IMG") {
 				el.fetchPriority = isNear(el) ? "high" : "low";
 				if (el.dataset.src && !el.getAttribute("src")) el.src = el.dataset.src;
-			} else {
-				// Standbild des ersten Videobilds: daraus rechnet der Effekt vorab,
-				// auch wo der Browser das Video erst beim Abspielen lädt (Safari)
-				if (el.dataset.poster && !el.getAttribute("poster")) {
-					el.poster = el.dataset.poster;
-					el.dispatchEvent(new Event("posterset"));
-				}
-				const want = clone ? "metadata" : "auto";
-				if (el.preload !== want) {
-					el.preload = want;
-					// steht das Video still und hat noch nichts geladen, anstoßen
-					if (el.paused && el.readyState === 0 && el.networkState !== el.NETWORK_LOADING) el.load();
-				}
+			} else if (el.dataset.poster && !el.getAttribute("poster")) {
+				// Standbild des ersten Videobilds: daraus rechnet der Effekt vorab
+				el.poster = el.dataset.poster;
+				el.dispatchEvent(new Event("posterset"));
 			}
 			if (!clone) wait.push(el);
 		}
 		const p = Promise.all(wait.map(ready));
 		started.set(h, p);
 		return p;
+	};
+	// Videos des sichtbaren (oder gerade hereinfahrenden) Projekts laden
+	// vor, damit das nächste Bild im Slider gleich läuft — zuerst das
+	// sichtbare Video, die übrigen erst, wenn es durchlaufen kann
+	const warm = (v) => {
+		if (v.preload === "auto") return;
+		v.preload = "auto";
+		if (v.paused && v.readyState === 0 && v.networkState !== v.NETWORK_LOADING) v.load();
+	};
+	const warmVideos = (h) => {
+		const vids = [...h.querySelectorAll(".work-frame video")].filter((v) => !v.closest("[data-clone]"));
+		const first = h.querySelector(".slider")?.activeFigure?.()?.querySelector("video");
+		const rest = () => vids.forEach(warm);
+		if (!first || first.closest("[data-clone]")) return rest();
+		warm(first);
+		if (first.readyState >= 4) return rest();
+		const t = setTimeout(rest, 3000);
+		first.addEventListener(
+			"canplaythrough",
+			() => {
+				clearTimeout(t);
+				rest();
+			},
+			{ once: true }
+		);
 	};
 	// Titel und Pfeile zuerst: beim ersten Laden warten Bilder und Videos
 	// kurz, bis die Schrift da ist (höchstens 1,5 s)
@@ -1243,6 +1267,7 @@ if (cBar) {
 			h.classList.toggle("is-current", k === cur);
 			h.inert = k !== cur;
 		});
+		warmVideos(heroes[cur]);
 		syncAll();
 		prioritize();
 		tint();
@@ -1274,6 +1299,7 @@ if (cBar) {
 		};
 		to.inert = false;
 		loadHero(to);
+		warmVideos(to);
 		to.classList.add("is-moving");
 		tint(to.querySelector(".slider")?.activeFigure?.());
 		// das kommende Projekt spielt sein Video schon beim Hereinfahren
