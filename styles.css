@@ -46,6 +46,11 @@ html {
 	-webkit-text-size-adjust: 100%;
 	text-size-adjust: 100%;
 }
+/* die Hintergrundfarbe wechselt immer weich (Projektfarbe, Kino) */
+html,
+body {
+	transition: background-color 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+}
 body {
 	margin: 0;
 	background: var(--paper);
@@ -142,17 +147,36 @@ main.deck > .hero.is-moving {
 main.deck > .hero.is-current {
 	transform: none;
 }
-/* Handy, vor allem Safari: die Projekte reichen randlos bis an den
-   unteren Bildschirmrand unter die Adressleiste; oben färbt Safari den
-   Streifen hinter der Statusleiste mit dem Seitenhintergrund, und den
-   setzt script.js auf die Farbe vom oberen Bildrand.
+/* Handy, vor allem Safari: die Projekte reichen randlos unter Status-
+   und Adressleiste, Menü und Titelzeile stehen direkt daneben.
+   Safari 26 am iPhone beginnt die Seite unter der Statusleiste und
+   meldet dort keine Safe-Area. script.js (html.bars) schiebt die Seite
+   deshalb um genau die Statusleiste (--sb) hoch und macht das Karussell
+   so hoch wie den ganzen Bildschirm (--screen-h); das Menü rückt um --sb
+   nach unten, die Titelzeile um das, was vom Karussell unter der
+   unteren Leiste liegt (--below).
    Safari 26 regeln: keine festen (position: fixed) Elemente an den
    Rändern — deren Farbe zieht Safari sonst als Balken unter die Leisten,
    und unter die Leisten zeichnet es sie nicht. Deshalb liegt das
-   Karussell im normalen Fluss (gescrollt wird ohnehin nicht).
-   --bar: wie weit die Adressleiste gerade ins Bild ragt; --extra: unter
-   iOS reicht das Karussell so weit über die große Viewport-Höhe hinaus,
-   dass es auch hinter der schwebenden Leiste bis zum Rand läuft */
+   Karussell im normalen Fluss (gescrollt wird ohnehin nicht) */
+html:has(main.deck) {
+	--sb: 0px;
+	--deck-h: 100lvh;
+	--below: calc(100lvh - 100dvh + env(safe-area-inset-bottom));
+}
+/* übriges iOS (iPad, quer): etwas über die große Viewport-Höhe hinaus,
+   damit es auch hinter der schwebenden Leiste bis zum Rand läuft */
+@supports (-webkit-touch-callout: none) {
+	html:has(main.deck) {
+		--deck-h: calc(100lvh + 5rem);
+		--below: calc(100lvh - 100dvh + env(safe-area-inset-bottom) + 5rem);
+	}
+}
+html.bars:has(main.deck) {
+	/* ein paar Pixel Reserve, falls die Statusleiste etwas niedriger ist */
+	--deck-h: calc(var(--screen-h) + 12px);
+	--below: max(env(safe-area-inset-bottom), calc(var(--deck-h) - var(--sb) - 100dvh));
+}
 html:has(main.deck),
 body:has(main.deck) {
 	background: #141414;
@@ -163,25 +187,20 @@ body.cinema:has(main.deck) {
 	background: #000 !important;
 }
 main.deck {
-	--bar: calc(100lvh - 100dvh);
-	--extra: 0px;
 	position: relative;
-	height: calc(100lvh + var(--extra));
-}
-@supports (-webkit-touch-callout: none) {
-	main.deck {
-		--extra: 5rem;
-	}
+	height: var(--deck-h);
 }
 main.deck > .hero {
-	height: calc(100lvh + var(--extra));
+	height: var(--deck-h);
 	padding-left: max(var(--pad), env(safe-area-inset-left));
 	padding-right: max(var(--pad), env(safe-area-inset-right));
-	padding-bottom: calc(var(--pad) + env(safe-area-inset-bottom) + var(--bar) + var(--extra));
+	padding-bottom: calc(var(--pad) + var(--below));
 }
 main.deck .infobox {
-	height: calc(min(26rem, 62svh) + env(safe-area-inset-bottom) + var(--bar) + var(--extra));
-	padding-bottom: calc(var(--pad) + env(safe-area-inset-bottom) + var(--bar) + var(--extra));
+	height: calc(min(26rem, 62svh) + var(--below));
+	padding-bottom: calc(var(--pad) + var(--below));
+	/* am Ende des Textes nicht die Seite weiterschieben */
+	overscroll-behavior: contain;
 }
 body:has(main.deck) .topbar {
 	/* nicht fest: Safari 26 würde sie als Kopfleiste erkennen */
@@ -189,6 +208,9 @@ body:has(main.deck) .topbar {
 	padding-top: max(var(--pad), calc(env(safe-area-inset-top) + 0.5rem));
 	padding-left: max(var(--pad), env(safe-area-inset-left));
 	padding-right: max(var(--pad), env(safe-area-inset-right));
+}
+html.bars body:has(main.deck) .topbar {
+	padding-top: calc(var(--pad) + max(var(--sb), env(safe-area-inset-top)));
 }
 body:has(main.deck) .cinema-bar {
 	bottom: calc(var(--pad) + env(safe-area-inset-bottom));
@@ -802,8 +824,8 @@ body.cinema .work-frame.cinema-stage video {
 	z-index: 1;
 	pointer-events: none;
 	background:
-		linear-gradient(to bottom, rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0) calc(env(safe-area-inset-top) + 8rem)),
-		linear-gradient(to top, rgba(0, 0, 0, 0.36), rgba(0, 0, 0, 0) clamp(9rem, 30svh, 17rem));
+		linear-gradient(to bottom, rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0) calc(var(--sb, 0px) + env(safe-area-inset-top) + 8rem)),
+		linear-gradient(to top, rgba(0, 0, 0, 0.36), rgba(0, 0, 0, 0) calc(clamp(9rem, 30svh, 17rem) + var(--below, 0px)));
 	transition: opacity 0.8s ease;
 }
 body.cinema .slider::before,

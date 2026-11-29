@@ -559,6 +559,8 @@ for (const sl of document.querySelectorAll(".slider")) {
 		const nextFilm = next && (next.hasAttribute("data-film") || next.cloneOf?.hasAttribute("data-film"));
 		if (!nextFilm) showFilm(false);
 		else if (film) film.figure = next.cloneOf || next;
+		// schon beim Losfahren melden, welches Bild kommt (Seitenfarbe)
+		if (next) sl.dispatchEvent(new CustomEvent("slidestart", { bubbles: true, detail: next.cloneOf || next }));
 		i += d;
 		set(true);
 		// das kommende Video läuft schon beim Hereinschieben
@@ -569,6 +571,26 @@ for (const sl of document.querySelectorAll(".slider")) {
 	});
 	sl.querySelector(".prev").addEventListener("click", () => go(-1));
 	sl.querySelector(".next").addEventListener("click", () => go(1));
+	// Wischen (Finger und Trackpad, siehe Projekt-Karussell): das Band
+	// folgt dem Finger und fährt beim Loslassen weiter oder zurück
+	sl.step = go;
+	sl.drag = (dx) => {
+		if (n < 2 || busy || reduceMotion) return false;
+		const w = slides.clientWidth || 1;
+		slides.style.transition = "none";
+		slides.style.transform = `translateX(${-i * w + Math.max(-w, Math.min(w, dx))}px)`;
+		return true;
+	};
+	sl.release = (dx, v) => {
+		if (n < 2 || busy || reduceMotion) return;
+		const w = slides.clientWidth || 1;
+		let d = 0;
+		// ein schneller Wisch reicht, sonst ein gutes Stück der Breite
+		if (Math.abs(v) > 0.3 && Math.abs(dx) > 20) d = v < 0 ? 1 : -1;
+		else if (Math.abs(dx) > w * 0.25) d = dx < 0 ? 1 : -1;
+		if (d) go(d);
+		else set(true);
+	};
 }
 
 // Rand-Unschärfe per WebGL, angelehnt an Daniel Kramers Cover-Foto zu
@@ -829,30 +851,50 @@ for (const sl of document.querySelectorAll(".slider")) {
 			if (m.complete) go();
 			continue;
 		}
-		// bis echte Videobilder da sind, Effekt aus dem Poster vorrechnen
+		// Bis das Video wirklich läuft, kommt der Effekt aus dem Poster (dem
+		// ersten Bild des Videos). Ein Video, das noch nie lief, liefert in
+		// Safari kein Bild an WebGL (schwarz oder ein fremdes), und unter iOS
+		// startet ein hereinfahrendes Video erst, wenn es steht — so ist der
+		// Effekt beim Hereinfahren schon da, nicht erst danach
+		f.live = 0;
 		const fromPoster = () => {
-			if (m.readyState >= 2 || !m.poster || !window.createImageBitmap) return;
+			if (f.live) return;
+			if (!m.poster || !window.createImageBitmap) {
+				if (m.readyState >= 2) render(f);
+				return;
+			}
 			const p = new Image();
 			p.decoding = "async";
 			p.src = m.poster;
 			p.onload = () =>
 				createImageBitmap(p)
 					.then((bmp) => {
-						if (m.readyState < 2) render(f, bmp);
+						if (!f.live) render(f, bmp);
 						bmp.close();
 					})
 					.catch(() => {});
 		};
+		f.redraw = () => (f.live ? render(f) : fromPoster());
 		m.addEventListener("posterset", fromPoster);
+		// neue Quelle (Hoch-/Querformat): wieder vom Poster, bis sie läuft
+		m.addEventListener("loadstart", () => {
+			f.live = 0;
+			fromPoster();
+		});
+		m.addEventListener("loadeddata", () => {
+			if (!m.poster) render(f);
+		});
+		m.addEventListener("seeked", () => {
+			if (f.live) render(f);
+		});
 		fromPoster();
-		if (m.readyState >= 2) render(f);
-		m.addEventListener("loadeddata", () => render(f));
-		m.addEventListener("seeked", () => render(f));
 		const frameCb = m.requestVideoFrameCallback
 			? (cb) => m.requestVideoFrameCallback(cb)
 			: (cb) => requestAnimationFrame(cb);
+		// erst ab dem zweiten gezeigten Bild aus dem Video rechnen: das
+		// erste kommt in Safari oft noch nicht in WebGL an
 		const tick = () => {
-			if (!m.paused) render(f);
+			if (!m.paused && ++f.live > 1) render(f);
 			frameCb(tick);
 		};
 		frameCb(tick);
@@ -860,7 +902,7 @@ for (const sl of document.querySelectorAll(".slider")) {
 	let resizeT = 0;
 	addEventListener("resize", () => {
 		clearTimeout(resizeT);
-		resizeT = setTimeout(() => frames.forEach(render), 150);
+		resizeT = setTimeout(() => frames.forEach((f) => (f.redraw ? f.redraw() : render(f))), 150);
 	});
 	document.documentElement.classList.add("lensgl");
 })();
@@ -1118,13 +1160,12 @@ if (cBar) {
 	// Safari färbt Status- und Adressleiste (bis iOS 18 per theme-color,
 	// ab Safari 26 nach dem Seitenhintergrund): wir nehmen die Farbe vom
 	// oberen Rand des gerade sichtbaren Bildes, damit die Leisten
-	// nahtlos ins Bild übergehen
+	// nahtlos ins Bild übergehen. Die Farbe wechselt weich, schon während
+	// das neue Bild hereinfährt; im Kino wird sie schwarz
 	const themeMeta = document.querySelector('meta[name="theme-color"]');
-	const tint = () => {
-		if (!themeMeta) return;
-		const fig = heroes[cur].querySelector(".slider")?.activeFigure?.();
+	const edgeColor = (fig) => {
 		const cv = fig?.querySelector(".lens-canvas");
-		if (!cv?.width) return;
+		if (!cv?.width) return null;
 		try {
 			const d = cv.getContext("2d").getImageData(0, 0, cv.width, Math.max(1, Math.round(cv.height * 0.03))).data;
 			let r = 0;
@@ -1138,14 +1179,44 @@ if (cBar) {
 				b += d[i + 2];
 				k++;
 			}
-			if (!k) return;
-			const c = `rgb(${Math.round(r / k)}, ${Math.round(g / k)}, ${Math.round(b / k)})`;
-			themeMeta.content = c;
-			// Safari 26 nimmt statt theme-color den Seitenhintergrund
-			document.documentElement.style.backgroundColor = c;
-			document.body.style.backgroundColor = c;
-		} catch {}
+			return k ? [r, g, b].map((v) => Math.round(v / k)) : null;
+		} catch {
+			return null;
+		}
 	};
+	// theme-color lässt sich nicht per CSS überblenden: Bild für Bild,
+	// im selben Takt wie der Wechsel (Hintergrund: CSS-Übergang)
+	let metaRgb = null;
+	let metaRaf = 0;
+	const fadeMeta = (rgb) => {
+		if (!themeMeta) return;
+		cancelAnimationFrame(metaRaf);
+		const from = metaRgb || rgb;
+		const t0 = performance.now();
+		const step = (now) => {
+			const k = DUR ? Math.min(1, (now - t0) / DUR) : 1;
+			const e = 1 - Math.pow(1 - k, 5);
+			metaRgb = from.map((v, j) => v + (rgb[j] - v) * e);
+			themeMeta.content = `rgb(${metaRgb.map(Math.round).join(", ")})`;
+			if (k < 1) metaRaf = requestAnimationFrame(step);
+		};
+		metaRaf = requestAnimationFrame(step);
+	};
+	let shown = "";
+	const tint = (fig = heroes[cur].querySelector(".slider")?.activeFigure?.()) => {
+		const rgb = document.body.classList.contains("cinema") ? [0, 0, 0] : edgeColor(fig);
+		if (!rgb) return;
+		const c = `rgb(${rgb.join(", ")})`;
+		if (c === shown) return;
+		shown = c;
+		// Safari 26 nimmt statt theme-color den Seitenhintergrund
+		document.documentElement.style.backgroundColor = c;
+		document.body.style.backgroundColor = c;
+		fadeMeta(rgb);
+	};
+	deck.addEventListener("slidestart", (e) => {
+		if (heroes[cur].contains(e.target)) tint(e.detail);
+	});
 	deck.addEventListener("slidechange", (e) => {
 		if (heroes[cur].contains(e.target)) tint();
 	});
@@ -1153,6 +1224,13 @@ if (cBar) {
 		const fig = heroes[cur].querySelector(".slider")?.activeFigure?.();
 		if (fig?.contains(e.target)) tint();
 	});
+	let inCinema = document.body.classList.contains("cinema");
+	new MutationObserver(() => {
+		const c = document.body.classList.contains("cinema");
+		if (c === inCinema) return;
+		inCinema = c;
+		tint();
+	}).observe(document.body, { attributes: true, attributeFilter: ["class"] });
 
 	const mark = () => {
 		heroes.forEach((h, k) => {
@@ -1191,6 +1269,7 @@ if (cBar) {
 		to.inert = false;
 		loadHero(to);
 		to.classList.add("is-moving");
+		tint(to.querySelector(".slider")?.activeFigure?.());
 		// das kommende Projekt spielt sein Video schon beim Hereinfahren
 		to.querySelector(".slider")?.syncVideos?.();
 		if (!DUR) return done();
@@ -1229,11 +1308,37 @@ if (cBar) {
 	let blocked = false;
 	let quietT = 0;
 	let last = 0;
+	// seitwärts dasselbe für die Bilder im Projekt
+	let accX = 0;
+	let blockedX = false;
+	let quietX = 0;
+	let lastX = 0;
+	const sideways = (e) => {
+		e.preventDefault();
+		const d = Math.abs(e.deltaX);
+		clearTimeout(quietX);
+		quietX = setTimeout(() => {
+			blockedX = false;
+			accX = 0;
+		}, 120);
+		if (blockedX && d > lastX * 1.6 + 4) {
+			blockedX = false;
+			accX = 0;
+		}
+		lastX = d;
+		if (blockedX || moving || document.body.classList.contains("cinema")) return;
+		accX += e.deltaX;
+		if (Math.abs(accX) > 30) {
+			blockedX = true;
+			heroes[cur].querySelector(".slider")?.step?.(accX > 0 ? 1 : -1);
+			accX = 0;
+		}
+	};
 	addEventListener(
 		"wheel",
 		(e) => {
-			if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
-			if (e.target.closest?.(".infobox")) return;
+			if (e.ctrlKey || e.target.closest?.(".infobox")) return;
+			if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return sideways(e);
 			e.preventDefault();
 			const d = Math.abs(e.deltaY);
 			clearTimeout(quietT);
@@ -1271,32 +1376,113 @@ if (cBar) {
 		}
 	});
 
-	// Wischen: senkrecht, deutlich genug und mehr hoch/runter als seitlich
-	let ty = null;
-	let tx = 0;
+	// Wischen: hoch/runter wechselt das Projekt, seitwärts das Bild — das
+	// folgt dabei dem Finger. Die Richtung entscheidet der erste Zentimeter
+	let touch = null;
 	deck.addEventListener(
 		"touchstart",
 		(e) => {
-			if (e.target.closest(".infobox")) return;
-			ty = e.touches[0].clientY;
-			tx = e.touches[0].clientX;
+			touch = null;
+			if (e.touches.length > 1 || e.target.closest(".infobox")) return;
+			const p = e.touches[0];
+			touch = { x: p.clientX, y: p.clientY, axis: null, sl: null, lx: p.clientX, lt: e.timeStamp, v: 0 };
 		},
 		{ passive: true }
 	);
-	// nirgends scrollen lassen (unter iOS ist die Seite etwas höher als
-	// der Bildschirm, damit das Bild unter die Adressleiste reicht)
+	// nirgends scrollen lassen (unter iOS ist die Seite höher als der
+	// sichtbare Bereich, damit das Bild unter beide Leisten reicht)
 	document.addEventListener(
 		"touchmove",
 		(e) => {
 			if (!e.target.closest?.(".infobox")) e.preventDefault();
+			if (!touch) return;
+			const p = e.touches[0];
+			const dx = p.clientX - touch.x;
+			const dy = p.clientY - touch.y;
+			if (!touch.axis && Math.hypot(dx, dy) > 10) {
+				touch.axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+				if (touch.axis === "x") {
+					const sl = heroes[cur].querySelector(".slider");
+					const free = !moving && !document.body.classList.contains("cinema");
+					if (free && sl?.drag?.(0)) touch.sl = sl;
+					else touch.axis = "none";
+				}
+			}
+			if (touch.axis !== "x") return;
+			const dt = e.timeStamp - touch.lt;
+			if (dt > 0) touch.v = 0.7 * ((p.clientX - touch.lx) / dt) + 0.3 * touch.v;
+			touch.lx = p.clientX;
+			touch.lt = e.timeStamp;
+			touch.sl.drag(dx);
 		},
 		{ passive: false }
 	);
 	deck.addEventListener("touchend", (e) => {
-		if (ty === null) return;
-		const dy = e.changedTouches[0].clientY - ty;
-		const dx = e.changedTouches[0].clientX - tx;
-		ty = null;
-		if (Math.abs(dy) > 50 && Math.abs(dy) > Math.abs(dx)) go(dy < 0 ? 1 : -1);
+		const t = touch;
+		touch = null;
+		if (!t) return;
+		const p = e.changedTouches[0];
+		const dx = p.clientX - t.x;
+		const dy = p.clientY - t.y;
+		// kurz vor dem Loslassen stillgehalten: kein Schwung mehr
+		const v = e.timeStamp - t.lt > 80 ? 0 : t.v;
+		if (t.axis === "x") t.sl.release(dx, v);
+		else if (t.axis === "y" && Math.abs(dy) > 50) go(dy < 0 ? 1 : -1);
 	});
+	deck.addEventListener("touchcancel", () => {
+		if (touch?.axis === "x") touch.sl.release(0, 0);
+		touch = null;
+	});
+
+	// iPhone-Safari 26 beginnt die Seite unter der Statusleiste und meldet
+	// dort keine Safe-Area (0). Damit Bilder und Videos trotzdem bis ganz
+	// nach oben reichen, steht die Seite um genau die Statusleiste
+	// gescrollt, und das Karussell ist so hoch wie der ganze Bildschirm
+	// (styles.css, html.bars). Wie hoch die Statusleiste ist, verrät
+	// Safari nicht: das kommt aus der Bildschirmgröße des iPhones
+	const ua = navigator.userAgent;
+	if (/iPhone/.test(ua) && /Safari\//.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS|GSA\//.test(ua) && !navigator.standalone) {
+		const root = document.documentElement;
+		const STATUS = {
+			"375x667": 20,
+			"375x812": 50,
+			"390x844": 47,
+			"393x852": 59,
+			"402x874": 62,
+			"414x896": 48,
+			"428x926": 47,
+			"430x932": 59,
+			"440x956": 62,
+		};
+		const probe = document.createElement("div");
+		probe.style.cssText =
+			"position:absolute;top:0;left:0;width:1px;height:100lvh;padding-top:env(safe-area-inset-top);visibility:hidden;pointer-events:none";
+		document.body.appendChild(probe);
+		let sb = 0;
+		const pin = () => {
+			if (Math.abs(scrollY - sb) > 0.5) scrollTo(0, sb);
+		};
+		const fit = () => {
+			const w = Math.min(screen.width, screen.height);
+			const h = Math.max(screen.width, screen.height);
+			const upright = innerHeight > innerWidth;
+			root.classList.toggle("bars", upright);
+			sb = 0;
+			if (upright) {
+				const env = parseFloat(getComputedStyle(probe).paddingTop) || 0;
+				// meldet Safari die Statusleiste selbst, liegt die Seite schon darunter
+				if (!env) sb = STATUS[`${w}x${h}`] ?? Math.min(70, Math.max(20, Math.round((h - probe.offsetHeight) / 2)));
+				root.style.setProperty("--screen-h", `${h}px`);
+			}
+			root.style.setProperty("--sb", `${sb}px`);
+			pin();
+		};
+		if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+		fit();
+		addEventListener("resize", fit);
+		addEventListener("pageshow", fit);
+		addEventListener("load", pin);
+		addEventListener("scroll", pin, { passive: true });
+		addEventListener("hashchange", () => requestAnimationFrame(pin));
+	}
 })();
