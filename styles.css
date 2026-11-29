@@ -147,12 +147,23 @@ main.deck > .hero.is-current {
    Knöpfe und Infofeld rechnen Leiste und Sicherheitsränder ein und
    bleiben sichtbar. --bar: wie weit die Adressleiste gerade ins Bild
    ragt (0, wenn sie eingefahren ist) */
-html:has(main.deck),
-body:has(main.deck) {
-	overflow: hidden;
+html:has(main.deck) {
+	/* Safari 26 färbt seine Leisten mit dem Seitenhintergrund (theme-color
+	   zählt dort nicht mehr); script.js setzt ihn auf die Farbe vom oberen
+	   Rand des aktuellen Bildes, bis dahin dunkel statt Papierweiß */
+	background: #141414;
+}
+html:has(body.cinema) {
+	background: #000 !important;
 }
 main.deck {
 	--bar: calc(100lvh - 100dvh);
+	/* fest über den ganzen Bildschirm, damit es auch unter der
+	   schwebenden Safari-Leiste und der Statusleiste weiterläuft */
+	position: fixed;
+	top: 0;
+	left: 0;
+	right: 0;
 	height: 100lvh;
 }
 main.deck > .hero {
@@ -739,16 +750,20 @@ body.cinema .work-frame.cinema-stage video {
 	mask-image: radial-gradient(ellipse 54% 54% at 50% 50%, transparent 82%, #000 104%);
 	transition: opacity 0.8s ease;
 }
-/* nur unten ein leiser Schatten, damit die weiße Titelzeile auch auf
-   hellen Bildern trägt */
+/* leise Schatten oben (hinter der Menüleiste) und unten (hinter der
+   Titelzeile), damit weiße Schrift auch auf hellen Bildern trägt. Sie
+   sitzen im Projekt, nicht in der festen Menüleiste: Safari 26 zieht
+   die Farbe fester Elemente am Rand sonst als Balken unter die
+   Statusleiste */
 .slider::before {
 	content: "";
 	position: absolute;
-	inset: auto 0 0 0;
-	height: clamp(9rem, 30svh, 17rem);
+	inset: 0;
 	z-index: 1;
 	pointer-events: none;
-	background: linear-gradient(to top, rgba(0, 0, 0, 0.36), rgba(0, 0, 0, 0));
+	background:
+		linear-gradient(to bottom, rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0) calc(env(safe-area-inset-top) + 8rem)),
+		linear-gradient(to top, rgba(0, 0, 0, 0.36), rgba(0, 0, 0, 0) clamp(9rem, 30svh, 17rem));
 	transition: opacity 0.8s ease;
 }
 body.cinema .slider::before,
@@ -835,19 +850,10 @@ body.cinema .cinema-stage .lens-canvas {
 		flex-basis: 100%;
 	}
 }
-/* Design: die Leiste liegt auf den Bildern — weiß, mit einem leisen
-   Schatten von oben; die Unschärfe dort kommt von der Vignette */
+/* Design: die Leiste liegt auf den Bildern — weiß; ihr Schatten
+   kommt aus dem Projekt (.slider::before), nicht aus der Leiste selbst */
 body:has(.media-hero) .topbar {
 	color: #fff;
-}
-body:has(.media-hero) .topbar::before {
-	content: "";
-	position: absolute;
-	inset: 0 0 auto 0;
-	height: 180%;
-	z-index: -1;
-	pointer-events: none;
-	background: linear-gradient(to bottom, rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0));
 }
 
 /* Mehr erfahren: das weiße Feld taucht aus der Unschärfe am unteren

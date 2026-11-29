@@ -1069,9 +1069,10 @@ if (cBar) {
 		}
 	};
 
-	// Safari färbt Status- und Adressleiste mit theme-color: wir nehmen
-	// die Farbe vom oberen Rand des gerade sichtbaren Bildes, damit die
-	// Leisten nahtlos ins Bild übergehen
+	// Safari färbt Status- und Adressleiste (bis iOS 18 per theme-color,
+	// ab Safari 26 nach dem Seitenhintergrund): wir nehmen die Farbe vom
+	// oberen Rand des gerade sichtbaren Bildes, damit die Leisten
+	// nahtlos ins Bild übergehen
 	const themeMeta = document.querySelector('meta[name="theme-color"]');
 	const tint = () => {
 		if (!themeMeta) return;
@@ -1091,7 +1092,11 @@ if (cBar) {
 				b += d[i + 2];
 				k++;
 			}
-			if (k) themeMeta.content = `rgb(${Math.round(r / k)}, ${Math.round(g / k)}, ${Math.round(b / k)})`;
+			if (!k) return;
+			const c = `rgb(${Math.round(r / k)}, ${Math.round(g / k)}, ${Math.round(b / k)})`;
+			themeMeta.content = c;
+			// Safari 26 nimmt statt theme-color den Seitenhintergrund
+			document.documentElement.style.backgroundColor = c;
 		} catch {}
 	};
 	deck.addEventListener("slidechange", (e) => {
