@@ -450,6 +450,9 @@ for (const sl of document.querySelectorAll(".slider")) {
 	if (n > 1) {
 		const first = real[0].cloneNode(true);
 		const last = real[n - 1].cloneNode(true);
+		// die Kopien kennen ihr Original (der Linseneffekt übernimmt dessen Bild)
+		first.cloneOf = real[0];
+		last.cloneOf = real[n - 1];
 		for (const c of [first, last]) {
 			c.removeAttribute("data-film");
 			c.dataset.clone = "";
@@ -487,7 +490,7 @@ for (const sl of document.querySelectorAll(".slider")) {
 		[...slides.children].forEach((f, k) => {
 			const v = f.querySelector("video");
 			if (v) {
-				if (live && k === i) v.play().catch(() => {});
+				if (live && k === i && !f.hasAttribute("data-clone")) v.play().catch(() => {});
 				else v.pause();
 			}
 		});
@@ -541,9 +544,12 @@ for (const sl of document.querySelectorAll(".slider")) {
 (() => {
 	const frames = [...document.querySelectorAll(".work-frame")];
 	if (!frames.length) return;
+	// Medien bleiben unsichtbar, bis ihr Effekt gerechnet ist; geht WebGL
+	// nicht, zeigen wir sie sofort (ohne Effekt)
+	const bail = () => frames.forEach((f) => f.classList.add("lens-ready"));
 	const glc = document.createElement("canvas");
 	const gl = glc.getContext("webgl", { antialias: false, premultipliedAlpha: true });
-	if (!gl) return;
+	if (!gl) return bail();
 	const vs = `
 		attribute vec2 a;
 		varying vec2 v;
@@ -625,12 +631,12 @@ for (const sl of document.querySelectorAll(".slider")) {
 	};
 	const vsh = shader(gl.VERTEX_SHADER, vs);
 	const fsh = shader(gl.FRAGMENT_SHADER, fs);
-	if (!vsh || !fsh) return;
+	if (!vsh || !fsh) return bail();
 	const prog = gl.createProgram();
 	gl.attachShader(prog, vsh);
 	gl.attachShader(prog, fsh);
 	gl.linkProgram(prog);
-	if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return;
+	if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return bail();
 	gl.useProgram(prog);
 	gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
 	gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
@@ -665,7 +671,27 @@ for (const sl of document.querySelectorAll(".slider")) {
 	// Original. Videos: Leinwand deckt ganz, in der Auflösung des Videos —
 	// sonst lägen gerechnetes und laufendes Bild einen Frame versetzt
 	// übereinander und doppelten sich
-	const render = (frame) => {
+	// Kopie fürs nahtlose Weiterblättern: fertiges Effektbild des Originals
+	// übernehmen; Bild-Kopien zeigen sich erst, wenn auch ihr Bild da ist
+	const copy = (src, dst) => {
+		const a = src.lensCanvas;
+		const b = dst.lensCanvas;
+		if (!a.width) return;
+		if (b.width !== a.width || b.height !== a.height) {
+			b.width = a.width;
+			b.height = a.height;
+		}
+		const c = b.getContext("2d");
+		c.clearRect(0, 0, b.width, b.height);
+		c.drawImage(a, 0, 0);
+		const img = dst.querySelector("img");
+		if (!img || (img.complete && img.naturalWidth)) dst.classList.add("lens-ready");
+		else img.addEventListener("load", () => dst.classList.add("lens-ready"), { once: true });
+	};
+	// bmp: bei Bildern ein vorab dekodiertes ImageBitmap (schneller
+	// hochgeladen, ohne den Hauptthread mit dem Dekodieren zu blockieren)
+	const render = (frame, bmp) => {
+		if (frame.cloneSrc) return copy(frame.cloneSrc, frame);
 		const m = frame.querySelector("img, video");
 		const mw = m.naturalWidth || m.videoWidth;
 		const mh = m.naturalHeight || m.videoHeight;
@@ -697,7 +723,7 @@ for (const sl of document.querySelectorAll(".slider")) {
 		// das Verkleinern), Bilder einmalig in einer halb so großen Kopie
 		try {
 			gl.activeTexture(gl.TEXTURE0);
-			gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, m);
+			gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bmp || m);
 			if (isVid) {
 				gl.uniform1i(uTb, 0);
 			} else {
@@ -708,23 +734,34 @@ for (const sl of document.querySelectorAll(".slider")) {
 					small.height = sh;
 				}
 				sctx.imageSmoothingQuality = "high";
-				sctx.drawImage(m, 0, 0, sw, sh);
+				sctx.drawImage(bmp || m, 0, 0, sw, sh);
 				gl.activeTexture(gl.TEXTURE1);
 				gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, small);
 				gl.uniform1i(uTb, 1);
 			}
 		} catch {
+			// lässt sich nicht rechnen: wenigstens das Bild zeigen
+			frame.classList.add("lens-ready");
 			return;
 		}
 		gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 		const c2 = cv.getContext("2d");
 		c2.clearRect(0, 0, RW, RH);
 		c2.drawImage(glc, 0, 0);
+		frame.classList.add("lens-ready");
+		for (const c of frame.lensClones || []) copy(frame, c);
 	};
 
 	// sofort vorrechnen, sobald etwas da ist: Bilder nach dem Laden und
 	// Dekodieren, Videos ab dem ersten Bild; danach rechnen nur laufende
 	// Videos weiter (es läuft ohnehin nur, was sichtbar ist)
+	for (const f of frames) {
+		const orig = f.closest("figure")?.cloneOf?.querySelector(".work-frame");
+		if (orig) {
+			f.cloneSrc = orig;
+			(orig.lensClones ||= []).push(f);
+		}
+	}
 	for (const f of frames) {
 		const cv = document.createElement("canvas");
 		cv.className = "lens-canvas";
@@ -732,13 +769,20 @@ for (const sl of document.querySelectorAll(".slider")) {
 		f.appendChild(cv);
 		f.lensCanvas = cv;
 		const m = f.querySelector("img, video");
-		if (!m) continue;
+		if (!m || f.cloneSrc) continue;
 		if (m.tagName === "IMG") {
 			// Quelle kommt evtl. erst später (Laden nach Vorrang): bei jedem
-			// load dekodieren und rechnen
+			// load dekodieren und rechnen. Nicht img.decode(): das kehrt in
+			// Chrome für unsichtbare Bilder nicht zurück
 			const go = () => {
 				if (!m.naturalWidth) return;
-				(m.decode ? m.decode() : Promise.resolve()).catch(() => {}).then(() => render(f));
+				if (!window.createImageBitmap) return render(f);
+				createImageBitmap(m)
+					.then((bmp) => {
+						render(f, bmp);
+						bmp.close();
+					})
+					.catch(() => render(f));
 			};
 			m.addEventListener("load", go);
 			if (m.complete) go();
@@ -933,9 +977,16 @@ if (cBar) {
 		started.set(h, p);
 		return p;
 	};
+	// Titel und Pfeile zuerst: beim ersten Laden warten Bilder und Videos
+	// kurz, bis die Schrift da ist (höchstens 1,5 s)
+	const fontsReady = document.fonts?.ready
+		? Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 1500))])
+		: Promise.resolve();
 	let order = 0;
 	const prioritize = async () => {
 		const run = ++order;
+		await fontsReady;
+		if (run !== order) return;
 		const seq = [];
 		for (let d = 0; seq.length < n; d++) {
 			for (const s of d ? [d, -d] : [0]) {
