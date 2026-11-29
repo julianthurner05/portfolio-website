@@ -7,7 +7,10 @@
 	// Der ganze Ordner wird als statische Seite ausgeliefert, außer was in .assetsignore steht
 	"assets": {
 		"directory": ".",
-		"binding": "ASSETS"
+		"binding": "ASSETS",
+		// Medien laufen durch den Worker: der Asset-Server kann keine
+		// Byte-Ranges (206), ohne die spielt iOS-Safari keine Videos
+		"run_worker_first": ["/media/*"]
 	},
 	// Gemeinsamer Speicher für die Texte des Schreibprogramms
 	"kv_namespaces": [
