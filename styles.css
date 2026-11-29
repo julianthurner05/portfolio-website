@@ -142,6 +142,12 @@ main.deck > .hero.is-moving {
 main.deck > .hero.is-current {
 	transform: none;
 }
+/* aktuelles und kommendes Projekt sind feste Grafikebenen: nichts wird
+   erst beim Losfahren umgebaut (verhindert Flackern der Titelzeile) */
+main.deck > .hero.is-current,
+main.deck > .hero.is-moving {
+	will-change: transform;
+}
 .hero {
 	scroll-snap-align: start;
 	position: relative;
@@ -650,6 +656,9 @@ body.listening .track.current {
 	display: flex;
 	height: 100%;
 	transition: transform 0.7s cubic-bezier(0.33, 1, 0.36, 1);
+	/* bleibt eine eigene Grafikebene: die Nachbarbilder sind so schon
+	   gerastert, wenn sie hereinkommen, statt erst beim Losfahren */
+	will-change: transform;
 }
 .slides figure {
 	margin: 0;

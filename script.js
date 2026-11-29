@@ -521,7 +521,12 @@ for (const sl of document.querySelectorAll(".slider")) {
 		}
 		if (busy) return;
 		busy = true;
-		showFilm(false);
+		// "Film anschauen" nur ausblenden, wenn das kommende Bild keinen Film
+		// hat (Kopien zählen wie ihr Original) — sonst blinkt die Leiste
+		const next = slides.children[i + d];
+		const nextFilm = next && (next.hasAttribute("data-film") || next.cloneOf?.hasAttribute("data-film"));
+		if (!nextFilm) showFilm(false);
+		else if (film) film.figure = next.cloneOf || next;
 		i += d;
 		set(true);
 		// das kommende Video läuft schon beim Hereinschieben
