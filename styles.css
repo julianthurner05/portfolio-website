@@ -197,7 +197,7 @@ main.deck > .hero {
 	padding-bottom: calc(var(--pad) + var(--below));
 }
 main.deck .infobox {
-	height: calc(min(26rem, 62svh) + var(--below));
+	min-height: calc(min(26rem, 62svh) + var(--below));
 	padding-bottom: calc(var(--pad) + var(--below));
 	/* am Ende des Textes nicht die Seite weiterschieben */
 	overscroll-behavior: contain;
@@ -923,7 +923,11 @@ body:has(.media-hero) .topbar {
    der Text folgt eine Spur später */
 .media-hero .infobox {
 	z-index: 3;
-	height: min(26rem, 62svh);
+	/* mindestens so hoch wie die Vorlage; längere Texte machen das Feld
+	   höher, bis knapp unter die Menüleiste, erst dann wird gescrollt */
+	height: auto;
+	min-height: min(26rem, 62svh);
+	max-height: calc(100% - var(--sb, 0px) - 7rem);
 	/* eine Spalte, so breit wie das Feld, nicht wie der längste Text */
 	grid-template-columns: minmax(0, 1fr);
 	gap: 2rem;
