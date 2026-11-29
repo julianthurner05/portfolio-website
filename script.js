@@ -441,6 +441,36 @@ if (shelfReturn) {
 	});
 }
 
+// Hochformat fürs Handy: Videos mit Hochformat-Fassung (data-portrait,
+// data-portrait-poster) zeigen diese, solange der Bildschirm hochkant
+// steht; dreht man das Gerät, wechseln sie. Läuft vor dem Karussell,
+// damit dessen Kopien gleich die richtige Fassung übernehmen
+const portraitMQ = matchMedia("(orientation: portrait)");
+const applyOrientation = (initial) => {
+	for (const v of document.querySelectorAll("video[data-portrait]")) {
+		if (!v.dataset.landscape) {
+			v.dataset.landscape = v.getAttribute("src");
+			v.dataset.landscapePoster = v.dataset.poster || "";
+		}
+		const hoch = portraitMQ.matches;
+		const want = hoch ? v.dataset.portrait : v.dataset.landscape;
+		if (v.getAttribute("src") === want) continue;
+		const wasPlaying = !v.paused;
+		v.dataset.poster = hoch ? v.dataset.portraitPoster : v.dataset.landscapePoster;
+		v.src = want;
+		if (initial) continue;
+		// schon angefangen: neues Standbild für den Effekt, neu laden
+		if (v.hasAttribute("poster")) {
+			v.poster = v.dataset.poster;
+			v.dispatchEvent(new Event("posterset"));
+		}
+		if (v.preload !== "none") v.load();
+		if (wasPlaying) v.play().catch(() => {});
+	}
+};
+applyOrientation(true);
+portraitMQ.addEventListener("change", () => applyOrientation(false));
+
 // Galerie-Karussell: endlos in beide Richtungen, per Klonen an
 // beiden Enden ohne Rücklauf-Sprung; Videos spielen nur sichtbar
 for (const sl of document.querySelectorAll(".slider")) {
