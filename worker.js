@@ -40,6 +40,12 @@ export default {
 		if (env.NUR_DESIGN === "1") {
 			const antwort = await nurDesign(request, env, url);
 			if (antwort) return antwort;
+		} else {
+			// Home ist die Design-Seite: "/" zeigt sie, /design führt dorthin,
+			// Musik und Text (mit den einzelnen Texten) vorerst ebenso
+			const p = url.pathname;
+			if (p === "/" || p === "/index.html") return env.ASSETS.fetch(new Request(new URL("/design", url), request));
+			if (NACH_HAUSE.test(p)) return Response.redirect(new URL("/", url), 302);
 		}
 		if (url.pathname.startsWith("/media/")) return serveMedia(request, env, url);
 		if (url.pathname.startsWith("/film/")) return serveFilm(request, env, url);
@@ -47,11 +53,15 @@ export default {
 	},
 };
 
+// Seiten, die auf Home (die Design-Seite unter "/") führen: /design selbst,
+// Musik und Text samt den einzelnen Texten (text-…)
+const NACH_HAUSE = /^\/(design|musik|text)(\.html|-[^/]*)?\/?$/;
+
 // Live gibt es vorerst nur den Design-Bereich (NUR_DESIGN, wrangler.jsonc;
-// die Vorschau und lokal bleibt die ganze Seite): "/" ist die Design-Seite,
-// von der Menüleiste bleibt nur der Name links oben; jede andere Seite
-// führt dorthin. Durch kommen nur die Dateien, die diese Seite braucht,
-// und das Schreibprogramm
+// in der Vorschau und lokal bleiben Menüleiste und Über mich): "/" ist die
+// Design-Seite, von der Menüleiste bleibt nur der Name links oben; jede
+// andere Seite führt dorthin. Durch kommen nur die Dateien, die diese
+// Seite braucht, und das Schreibprogramm
 const DURCH = [
 	/^\/(media|film|fonts)\//,
 	/^\/(styles\.css|script\.js|favicon\.(svg|png)|apple-touch-icon\.png)$/,
