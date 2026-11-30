@@ -1792,8 +1792,11 @@ if (cBar) {
 			uniform float zoom;
 			uniform float zeit;
 			// Überstand der Leinwand über die Fläche (Anteil je Seite): darüber
-			// liegt eine weiche CSS-Unschärfe, die am Rand sonst ins Schwarze zöge
+			// liegt eine leichte CSS-Unschärfe, die am Rand sonst ins Schwarze zöge
 			uniform vec2 rand;
+			// Unschärfe-Radius ganz außen bei amt = 1 (CSS-Pixel): wächst mit
+			// der Fläche, damit es am Handy aussieht wie am Laptop
+			uniform float stark;
 			vec2 tc(vec2 f) { return 0.5 + (f - 0.5) * crop; }
 			vec2 rot(vec2 P, float th) {
 				float cs = cos(th);
@@ -1815,13 +1818,14 @@ if (cBar) {
 				vec2 e2 = abs(q - 0.5) * 2.0;
 				float e = pow(pow(e2.x, 3.0) + pow(e2.y, 3.0), 1.0 / 3.0) / 1.1;
 				float k = mix(smoothstep(0.8, 1.08, e), 0.3 + 0.7 * smoothstep(0.0, 1.0, e), amt);
-				// wenig Drehung und Spur: die legen Kopien übereinander (Kaleidoskop);
-				// die eigentliche Weichheit kommt aus der CSS-Unschärfe darüber
-				float twist = mix(0.02, 0.14 + 0.07 * sin(zeit * 0.9), amt);
-				float spin = mix(0.006, 0.08, amt);
-				float smear = mix(0.015, 0.06, amt);
-				float blur = mix(12.0, 48.0, amt);
-				float c = mix(0.006, 0.065, amt) * k;
+				// Drehung und Spur deutlich, aber nicht so stark, dass sie Kopien
+				// übereinanderlegen (Kaleidoskop); was an Stufen bleibt, glättet
+				// die leichte CSS-Unschärfe darüber
+				float twist = mix(0.02, 0.25 + 0.11 * sin(zeit * 0.9), amt);
+				float spin = mix(0.006, 0.25, amt);
+				float smear = mix(0.015, 0.15, amt);
+				float blur = mix(12.0, stark, amt);
+				float c = mix(0.006, 0.095, amt) * k;
 				vec2 P = rot(vec2(p.x * aspect, p.y), twist * k);
 				vec3 col = rgb(back(P), c);
 				if (k > 0.0) {
@@ -1884,6 +1888,7 @@ if (cBar) {
 	const uZoom = U("zoom");
 	const uZeit = U("zeit");
 	const uRand = U("rand");
+	const uStark = U("stark");
 	// Bildquelle hochladen (Bild, verkleinerte Kopie oder laufendes Video)
 	let quelle = null;
 	let qw = 0;
@@ -1896,15 +1901,16 @@ if (cBar) {
 	};
 	// Auflösung: beim starken Effekt genügt die halbe, erst wenn er sich
 	// beruhigt, wird es schärfer (sonst rechnet die Grafikkarte zu viel).
-	// Darüber eine weiche CSS-Unschärfe (gut 6 % der kürzeren Seite), die
-	// mit dem Effekt abnimmt; die Leinwand ragt dafür um das Dreifache über
-	// den Rand (--rand), damit die Unschärfe dort nicht ins Schwarze zieht
+	// Darüber eine leichte CSS-Unschärfe (gut 1 % der kürzeren Seite), die
+	// die Spur glättet und mit dem Effekt abnimmt; die Leinwand ragt dafür
+	// um das Dreifache über den Rand (--rand), damit die Unschärfe dort
+	// nicht ins Schwarze zieht
 	let randPx = -1;
 	const zeichneBild = (amt, zoom, zeit) => {
 		const W = el.clientWidth;
 		const H = el.clientHeight;
 		if (!quelle || !W || !H) return;
-		const weich = Math.round(Math.min(W, H) * 0.065);
+		const weich = Math.round(Math.min(W, H) * 0.012);
 		const M = weich * 3;
 		if (M !== randPx) el.style.setProperty("--rand", `${(randPx = M)}px`);
 		cv.style.filter = amt > 0.01 ? `blur(${(weich * amt).toFixed(1)}px)` : "none";
@@ -1925,13 +1931,29 @@ if (cBar) {
 		gl.uniform1f(uZoom, zoom);
 		gl.uniform1f(uZeit, zeit);
 		gl.uniform2f(uRand, M / W, M / H);
+		gl.uniform1f(uStark, Math.min(W, H) * 0.04);
 		gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 		cv.classList.add("an");
 	};
 
 	// --- Standbilder: die Poster aller Videos, verkleinert (für den
-	// starken Effekt reicht das) und mit niedriger Priorität geladen ---
+	// starken Effekt reicht das) und mit niedriger Priorität geladen; fast
+	// schwarze (Abblende am Anfang eines Videos) laufen nicht mit ---
 	const bilder = [];
+	const dunkel = (c) => {
+		try {
+			const p = document.createElement("canvas");
+			p.width = p.height = 16;
+			const x = p.getContext("2d");
+			x.drawImage(c, 0, 0, 16, 16);
+			const d = x.getImageData(0, 0, 16, 16).data;
+			let s = 0;
+			for (let i = 0; i < d.length; i += 4) s += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+			return s / 256 < 10;
+		} catch {
+			return false;
+		}
+	};
 	if (prog) {
 		const urls = [
 			...new Set(
@@ -1950,7 +1972,7 @@ if (cBar) {
 				c.width = Math.round(img.naturalWidth * s);
 				c.height = Math.round(img.naturalHeight * s);
 				c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-				bilder.push(c);
+				if (!dunkel(c)) bilder.push(c);
 			};
 			img.src = url;
 		}
