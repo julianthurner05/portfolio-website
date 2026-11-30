@@ -13,8 +13,8 @@
 		// spielt; Seiten, weil live vorerst nur der Design-Bereich zu sehen ist
 		"run_worker_first": true
 	},
-	// Live (julianthurner.com) vorerst nur der Design-Bereich, ohne
-	// Menüleiste (worker.js, nurDesign). Für die ganze Seite auf "0"
+	// Live (julianthurner.com) vorerst nur der Design-Bereich, von der
+	// Menüleiste nur der Name (worker.js, nurDesign). Ganze Seite: "0"
 	"vars": {
 		"NUR_DESIGN": "1"
 	},

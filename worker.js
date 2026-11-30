@@ -48,9 +48,10 @@ export default {
 };
 
 // Live gibt es vorerst nur den Design-Bereich (NUR_DESIGN, wrangler.jsonc;
-// die Vorschau und lokal bleibt die ganze Seite): "/" ist die Design-Seite
-// ohne Menüleiste, jede andere Seite führt dorthin. Durch kommen nur die
-// Dateien, die diese Seite braucht, und das Schreibprogramm
+// die Vorschau und lokal bleibt die ganze Seite): "/" ist die Design-Seite,
+// von der Menüleiste bleibt nur der Name links oben; jede andere Seite
+// führt dorthin. Durch kommen nur die Dateien, die diese Seite braucht,
+// und das Schreibprogramm
 const DURCH = [
 	/^\/(media|film|fonts)\//,
 	/^\/(styles\.css|script\.js|favicon\.(svg|png)|apple-touch-icon\.png)$/,
@@ -81,7 +82,8 @@ async function designSeite(request, env, url) {
 	}
 	return new HTMLRewriter()
 		.on("html", { element: (el) => el.setAttribute("class", "solo") })
-		.on("header.topbar", { element: (el) => el.remove() })
+		.on("header.topbar nav", { element: (el) => el.remove() })
+		.on("header.topbar > a", { element: (el) => el.remove() })
 		.on("title", { element: (el) => el.setInnerContent("Julian Thurner") })
 		.transform(new Response(res.body, { status: res.status, headers }));
 }

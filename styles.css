@@ -828,12 +828,6 @@ body.cinema .work-frame.cinema-stage video {
 		linear-gradient(to top, rgba(0, 0, 0, 0.36), rgba(0, 0, 0, 0) calc(clamp(9rem, 30svh, 17rem) + var(--below, 0px)));
 	transition: opacity 0.8s ease;
 }
-/* live nur der Design-Bereich (worker.js setzt .solo): ohne Menüleiste
-   braucht es oben keinen Schatten — der obere Bildrand geht so auch
-   ungetrübt in die eingefärbten Safari-Leisten über */
-.solo .slider::before {
-	background: linear-gradient(to top, rgba(0, 0, 0, 0.36), rgba(0, 0, 0, 0) calc(clamp(9rem, 30svh, 17rem) + var(--below, 0px)));
-}
 body.cinema .slider::before,
 body.cinema .slider::after {
 	opacity: 0;
@@ -877,11 +871,11 @@ body.cinema .cinema-stage .lens-canvas {
 .work-frame:not(.lens-ready) > .lens-canvas {
 	opacity: 0;
 }
-/* Pfeile aus Haarlinien wie das Kreuz im Infofeld. Schaft und Spitze
-   sind eine einzige Zeichnung (SVG als Maske, gefärbt mit der
-   Schriftfarbe): so sitzt der Strich in jedem Browser genau mittig zur
-   Spitze — zwei getrennt gezeichnete Teile runden verschieden auf ganze
-   Bildpunkte. Maße in ganzen px, damit die Linie scharf bleibt. Beim
+/* Pfeile aus feinen Linien (1,5 px). Schaft und Spitze sind eine
+   einzige Zeichnung (SVG als Maske, gefärbt mit der Schriftfarbe): so
+   sitzt der Strich in jedem Browser genau mittig zur Spitze — zwei
+   getrennt gezeichnete Teile runden verschieden auf ganze Bildpunkte.
+   Am Handy eine kleinere Zeichnung mit derselben Strichstärke. Beim
    Hover rücken sie ein Stück in ihre Richtung */
 .slide-nav {
 	position: absolute;
@@ -898,6 +892,7 @@ body.cinema .cinema-stage .lens-canvas {
 	filter: drop-shadow(0 0 5px rgba(0, 0, 0, 0.4));
 }
 .slide-nav::before {
+	--pfeil: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='15' viewBox='0 0 26 15'%3E%3Cpath d='M0 7.5H24.75M18.25 1l6.5 6.5-6.5 6.5' fill='none' stroke='%23000' stroke-width='1.5'/%3E%3C/svg%3E");
 	content: "";
 	position: absolute;
 	left: 14px;
@@ -905,11 +900,20 @@ body.cinema .cinema-stage .lens-canvas {
 	width: 26px;
 	height: 15px;
 	background: currentColor;
-	-webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='15' viewBox='0 0 26 15'%3E%3Cpath d='M0 7.5H25M18 .5l7 7-7 7' fill='none' stroke='%23000'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
-	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='15' viewBox='0 0 26 15'%3E%3Cpath d='M0 7.5H25M18 .5l7 7-7 7' fill='none' stroke='%23000'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+	-webkit-mask: var(--pfeil) center / 100% 100% no-repeat;
+	mask: var(--pfeil) center / 100% 100% no-repeat;
 }
 .slide-nav.prev::before {
 	scale: -1 1;
+}
+@media (max-width: 760px) {
+	.slide-nav::before {
+		--pfeil: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='21' height='12' viewBox='0 0 21 12'%3E%3Cpath d='M0 6H19.75M14.75 1l5 5-5 5' fill='none' stroke='%23000' stroke-width='1.5'/%3E%3C/svg%3E");
+		left: 16px;
+		top: 21px;
+		width: 21px;
+		height: 12px;
+	}
 }
 .slide-nav.prev {
 	left: var(--pad);
