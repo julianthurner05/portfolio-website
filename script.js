@@ -544,10 +544,10 @@ for (const sl of document.querySelectorAll(".slider")) {
 		const live = sichtbar() && !wartet();
 		[...slides.children].forEach((f, k) => {
 			const v = f.querySelector("video");
-			if (v) {
-				if (live && k === i && !f.hasAttribute("data-clone")) v.play().catch(() => {});
-				else v.pause();
-			}
+			// spielt gerade unterm Ladebild an (Vorlauf, Projekt-Karussell)
+			if (!v || v.vorlauf) return;
+			if (live && k === i && !f.hasAttribute("data-clone")) v.play().catch(() => {});
+			else v.pause();
 		});
 		lade();
 	};
@@ -561,7 +561,7 @@ for (const sl of document.querySelectorAll(".slider")) {
 			if (k === keep || f.hasAttribute("data-clone")) return;
 			const v = f.querySelector("video");
 			const fr = f.querySelector(".work-frame");
-			if (!v || (!v.currentTime && !fr?.live)) return;
+			if (!v || v.vorlauf || (!v.currentTime && !fr?.live)) return;
 			v.pause();
 			v.currentTime = 0;
 			if (fr) {
@@ -946,8 +946,9 @@ for (const sl of document.querySelectorAll(".slider")) {
 			: (cb) => requestAnimationFrame(cb);
 		// erst ab dem zweiten gezeigten Bild aus dem Video rechnen: das
 		// erste kommt in Safari oft noch nicht in WebGL an
+		// (im Vorlauf unterm Ladebild nichts rechnen: zu sehen ist es nicht)
 		const tick = () => {
-			if (!m.paused && ++f.live > 1) render(f);
+			if (!m.paused && !m.vorlauf && ++f.live > 1) render(f);
 			frameCb(tick);
 		};
 		frameCb(tick);
@@ -1223,8 +1224,9 @@ if (cBar) {
 	// Video sofort die ganze Leitung zu, und Schrift und Standbild kommen
 	// erst nach Sekunden (in Firefox gemessen: gut 3 s nichts). Dann
 	// bekommt das sichtbare Video einen Vorsprung, danach die Standbilder
-	// der Nachbarn und des Rests, zuletzt lädt das erste Video der beiden
-	// Nachbarprojekte vor, damit dort nicht lange das Standbild steht
+	// der Nachbarn und des Rests und, solange das Ladebild deckt, die
+	// ersten Sekunden des ersten Videos jedes Projekts (Vorlauf); zuletzt
+	// lädt das erste Video der beiden Nachbarprojekte weiter vor
 	const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 	const stillOf = (h) => h.querySelector(".slider")?.activeFigure?.()?.querySelector("img, video");
 	let hold = true;
@@ -1248,6 +1250,124 @@ if (cBar) {
 		const v = stillOf(h);
 		if (v?.tagName === "VIDEO" && !v.closest("[data-clone]")) warm(v);
 	};
+
+	// Vorlauf, solange das Ladebild deckt (.lader, siehe unten): das erste
+	// Video jedes anderen Projekts spielt darunter stumm an, bis seine
+	// ersten Sekunden geladen sind, und steht danach wieder auf Anfang —
+	// kommt man hin, läuft es sofort. Anspielen statt nur vorladen, weil
+	// iOS Videos, die nicht laufen, gar nicht lädt; dafür ist das Projekt
+	// solange sichtbar (.vorlauf), denn Safari spielt nur Sichtbares. Eins
+	// nach dem anderen, die Nachbarn zuerst
+	const VORRAT = 4; // Sekunden ab Anfang
+	const vorlaufAus = !document.querySelector(".lader") || !!navigator.connection?.saveData;
+	let vorlaufAn = false;
+	const erledigt = new Set();
+	const puffer = (v) => (v.buffered.length ? Math.min(1, v.buffered.end(0) / Math.min(VORRAT, v.duration || VORRAT)) : 0);
+	const genug = (v) => !!v.error || (v.readyState >= 3 && puffer(v) >= 0.97);
+	const anfang = (v) => {
+		v.vorlauf = false;
+		v.closest(".hero")?.classList.remove("vorlauf");
+		v.pause();
+		if (v.currentTime) v.currentTime = 0;
+		const fr = v.closest(".work-frame");
+		if (fr) {
+			fr.live = 0;
+			fr.redraw?.();
+		}
+	};
+	const vorladen = (v) =>
+		new Promise((res) => {
+			let aus = false;
+			const fertig = () => {
+				if (aus) return;
+				aus = true;
+				clearInterval(iv);
+				if (v.vorlauf) anfang(v);
+				erledigt.add(v);
+				res();
+			};
+			let iv = 0;
+			if (!vorlaufAn || genug(v) || v.closest(".hero")?.classList.contains("is-current")) return fertig();
+			if (v.dataset.poster && !v.getAttribute("poster")) {
+				v.poster = v.dataset.poster;
+				v.dispatchEvent(new Event("posterset"));
+			}
+			v.vorlauf = true;
+			v.closest(".hero")?.classList.add("vorlauf");
+			warm(v);
+			iv = setInterval(() => {
+				if (genug(v) || !vorlaufAn) fertig();
+			}, 150);
+			// lässt der Browser es nicht spielen, nicht weiter darauf warten
+			v.play().catch(fertig);
+		});
+	let vorlaufGelaufen = false;
+	const vorlauf = async (seq) => {
+		// nur einmal, und nur solange das Ladebild noch deckt
+		if (vorlaufAus || vorlaufGelaufen || !document.querySelector(".lader:not(.auf)")) return;
+		vorlaufGelaufen = true;
+		vorlaufAn = true;
+		for (const k of seq.slice(1)) {
+			const v = stillOf(heroes[k]);
+			if (v?.tagName === "VIDEO") await vorladen(v);
+			if (!vorlaufAn) return;
+		}
+		vorlaufAn = false;
+	};
+	// das Ladebild geht auf: alles Angespielte zurück auf Anfang
+	deck.vorlaufEnde = () => {
+		vorlaufAn = false;
+		for (const h of heroes) {
+			const v = stillOf(h);
+			if (v?.vorlauf) anfang(v);
+		}
+		syncAll();
+	};
+	// Ladestand fürs Ladebild, 0 … 1 (1 = fertig): Schrift, das sichtbare
+	// Projekt (Standbild, Video läuft) und von allen anderen das erste
+	// Bild bzw. Video (Standbild mit Effekt, erste Sekunden geladen)
+	let pausiertSeit = 0;
+	deck.ladestand = (t) => {
+		const schrift = !document.fonts || document.fonts.status === "loaded";
+		let fertig = schrift;
+		let jetzt = 1;
+		const m0 = stillOf(heroes[cur]);
+		const fr0 = m0?.closest(".work-frame");
+		if (fr0) {
+			const bild = fr0.classList.contains("lens-ready");
+			if (m0.tagName !== "VIDEO") jetzt = bild ? 1 : 0;
+			else {
+				// läuft: mit Effekt erst, wenn die Leinwand Videobilder zeigt
+				const laeuft = fr0.live !== undefined ? fr0.live > 1 : !m0.paused && m0.currentTime > 0.1;
+				// nach dem Standbild bleibt ein Video, das spielen soll, nur
+				// pausiert, wenn der Browser es nicht lässt (Stromsparmodus)
+				let gesperrt = false;
+				if (!laeuft && m0.paused && bild && !hold) {
+					pausiertSeit ||= t || 1;
+					gesperrt = t - pausiertSeit > 1500;
+				} else pausiertSeit = 0;
+				jetzt = laeuft || gesperrt ? (bild ? 1 : 0.6) : (bild ? 0.4 : 0) + 0.5 * puffer(m0);
+			}
+		}
+		if (jetzt < 1) fertig = false;
+		let summe = 0;
+		let zahl = 0;
+		heroes.forEach((h, k) => {
+			const m = k === cur ? null : stillOf(h);
+			if (!m) return;
+			zahl++;
+			const bild = !!m.closest(".work-frame")?.classList.contains("lens-ready");
+			let p;
+			if (m.tagName !== "VIDEO") p = bild ? 1 : 0;
+			else if (vorlaufAus || erledigt.has(m)) p = bild ? 1 : 0.7;
+			else p = (bild ? 0.3 : 0) + 0.7 * puffer(m);
+			if (p < 1) fertig = false;
+			summe += p;
+		});
+		const andere = zahl ? summe / zahl : 1;
+		if (fertig) return 1;
+		return Math.min(0.99, (schrift ? 0.1 : 0) + 0.45 * jetzt + 0.45 * andere);
+	};
 	let order = 0;
 	const prioritize = async () => {
 		const run = ++order;
@@ -1266,6 +1386,8 @@ if (cBar) {
 		release();
 		await Promise.race([Promise.all([all0, canPlay(h0)]), wait(5000)]);
 		if (run !== order) return;
+		// unterm Ladebild: die ersten Videos aller Projekte anspielen
+		vorlauf(seq);
 		await Promise.all(seq.slice(1, 3).map((k) => loadHero(heroes[k])));
 		for (const k of seq.slice(3)) {
 			if (run !== order) return;
@@ -1370,7 +1492,8 @@ if (cBar) {
 	};
 
 	const go = (dir) => {
-		if (moving || document.body.classList.contains("cinema")) return;
+		// nicht, solange das Ladebild deckt
+		if (moving || document.body.classList.contains("cinema") || document.querySelector(".lader:not(.auf)")) return;
 		const from = heroes[cur];
 		const next = (cur + dir + n) % n;
 		const to = heroes[next];
@@ -1608,17 +1731,18 @@ if (cBar) {
 	}
 })();
 
-// Ladebild (styles.css, .lader): deckt das Laden ab, bis das erste Video
-// wirklich läuft — man sieht nie Standbild und Warten, sondern gleich die
-// laufende Seite. Der Ring zeichnet den echten Stand: Schrift, Standbild
-// (mit Effekt), die ersten Sekunden Video. Beim ersten Besuch je Sitzung
-// zeichnet er sich mindestens gut eine Sekunde, damit er nicht nur
-// aufblitzt; nach spätestens 8 s geht es auf jeden Fall auf (dann dreht
-// sich am Video der kleine Ladering weiter). Lässt der Browser das Video
-// nicht spielen (iOS-Stromsparmodus), wartet es nicht darauf
+// Ladebild (styles.css, .lader): deckt das Laden ab, bis die Seite
+// wirklich fertig ist — das sichtbare Video läuft, und von jedem anderen
+// Projekt sind Standbild und die ersten Sekunden Video da (Vorlauf, siehe
+// Projekt-Karussell). Man sieht nie Standbild und Warten, auch nicht beim
+// Weiterblättern. Der Ring zeichnet diesen Stand. Beim ersten Besuch je
+// Sitzung zeichnet er sich mindestens gut eine Sekunde, damit er nicht nur
+// aufblitzt; nach spätestens 15 s geht es auf jeden Fall auf (dann dreht
+// sich an noch ladenden Videos der kleine Ladering)
 (() => {
 	const el = document.querySelector(".lader");
 	if (!el) return;
+	const deck = document.querySelector("main.deck");
 	const ring = el.querySelector(".lader-ring");
 	const U = 2 * Math.PI * 22;
 	ring.style.strokeDasharray = `${U} ${U}`;
@@ -1629,33 +1753,9 @@ if (cBar) {
 		sessionStorage.setItem("lader", "1");
 	} catch {}
 	const MIN = reduceMotion ? 0 : erst ? 1200 : 400;
-	const MAX = 8000;
-	let pausiertSeit = 0;
-	// 0 … 1: wie weit die sichtbare Seite fertig ist
-	const stand = (t) => {
-		const deck = document.querySelector("main.deck");
-		const fr = deck
-			?.querySelector(".hero.is-current .slider")
-			?.activeFigure?.()
-			?.querySelector(".work-frame");
-		if (!fr) return 1;
-		const schrift = !document.fonts || document.fonts.status === "loaded";
-		const bild = fr.classList.contains("lens-ready");
-		const basis = (schrift ? 0.15 : 0) + (bild ? 0.35 : 0);
-		const v = fr.querySelector("video");
-		if (!v) return basis >= 0.5 ? 1 : basis;
-		// läuft: mit Effekt erst, wenn die Leinwand Videobilder zeigt
-		const laeuft = fr.live !== undefined ? fr.live > 1 : !v.paused && v.currentTime > 0.1;
-		if (laeuft) return basis >= 0.5 ? 1 : basis + 0.45;
-		// nach dem Standbild bleibt ein Video, das spielen soll, nur
-		// pausiert, wenn der Browser es nicht lässt
-		if (v.paused && bild && !deck.classList.contains("hold")) {
-			pausiertSeit ||= t;
-			if (t - pausiertSeit > 1500) return 1;
-		} else pausiertSeit = 0;
-		const b = v.buffered.length ? v.buffered.end(0) : 0;
-		return basis + 0.45 * Math.min(1, b / Math.min(3, v.duration || 3));
-	};
+	const MAX = 15000;
+	// 0 … 1, 1 = fertig (Projekt-Karussell)
+	const stand = (t) => (deck?.ladestand ? deck.ladestand(t) : 1);
 	const t0 = performance.now();
 	let d = 0;
 	const zeichne = (now) => {
@@ -1670,6 +1770,8 @@ if (cBar) {
 	};
 	const auf = () => {
 		ring.style.strokeDashoffset = "0";
+		// Angespieltes zurück auf Anfang, bevor sich die Blende öffnet
+		deck?.vorlaufEnde?.();
 		el.classList.add("auf");
 		// danach ganz raus: Safari zählt feste Flächen am Rand sonst als Leiste
 		setTimeout(() => el.remove(), reduceMotion ? 500 : 1300);

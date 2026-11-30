@@ -147,6 +147,12 @@ main.deck > .hero.is-moving {
 main.deck > .hero.is-current {
 	transform: none;
 }
+/* Vorlauf unterm Ladebild (script.js): das Projekt, dessen erstes Video
+   gerade anspielt, gilt als sichtbar — sonst spielt Safari es nicht */
+main.deck > .hero.vorlauf {
+	visibility: visible;
+	transform: none;
+}
 /* Handy, vor allem Safari: die Projekte reichen randlos unter Status-
    und Adressleiste, Menü und Titelzeile stehen direkt daneben.
    Safari 26 am iPhone beginnt die Seite unter der Statusleiste und
