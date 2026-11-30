@@ -37,6 +37,206 @@ export default {
 			}
 			return new Response("so nicht", { status: 405 });
 		}
+		if (env.NUR_DESIGN === "1") {
+			const antwort = await nurDesign(request, env, url);
+			if (antwort) return antwort;
+		}
+		if (url.pathname.startsWith("/media/")) return serveMedia(request, env, url);
+		if (url.pathname.startsWith("/film/")) return serveFilm(request, env, url);
 		return env.ASSETS.fetch(request);
 	},
 };
+
+// Live gibt es vorerst nur den Design-Bereich (NUR_DESIGN, wrangler.jsonc;
+// die Vorschau und lokal bleibt die ganze Seite): "/" ist die Design-Seite
+// ohne Menüleiste, jede andere Seite führt dorthin. Durch kommen nur die
+// Dateien, die diese Seite braucht, und das Schreibprogramm
+const DURCH = [
+	/^\/(media|film|fonts)\//,
+	/^\/(styles\.css|script\.js|favicon\.(svg|png)|apple-touch-icon\.png)$/,
+	/^\/(schreiben|favicon-schreiben\.(svg|png)|apple-touch-schreiben\.png)$/,
+];
+async function nurDesign(request, env, url) {
+	const p = url.pathname;
+	if (p === "/" || p === "/index.html") return designSeite(request, env, url);
+	if (DURCH.some((r) => r.test(p))) return null;
+	// Seiten (ohne Dateiendung oder .html) führen auf die Startseite,
+	// alles andere (z. B. die Musik unter /audio) gibt es hier nicht
+	if (!/\.[a-z0-9]+$/i.test(p) || p.endsWith(".html")) return Response.redirect(new URL("/", url), 302);
+	return new Response("nicht da", { status: 404 });
+}
+async function designSeite(request, env, url) {
+	if (request.method !== "GET" && request.method !== "HEAD") {
+		return new Response("so nicht", { status: 405, headers: { allow: "GET, HEAD" } });
+	}
+	const res = await env.ASSETS.fetch(new Request(new URL("/design", url)));
+	if (!res.ok || !res.body) return res;
+	const headers = new Headers(res.headers);
+	// umgeschrieben passen Länge und ETag der Datei nicht mehr
+	headers.delete("content-length");
+	headers.delete("etag");
+	if (request.method === "HEAD") {
+		res.body.cancel();
+		return new Response(null, { status: res.status, headers });
+	}
+	return new HTMLRewriter()
+		.on("html", { element: (el) => el.setAttribute("class", "solo") })
+		.on("header.topbar", { element: (el) => el.remove() })
+		.on("title", { element: (el) => el.setInnerContent("Julian Thurner") })
+		.transform(new Response(res.body, { status: res.status, headers }));
+}
+
+// Medien mit Byte-Ranges: der Asset-Server liefert auf "Range" immer die
+// ganze Datei (200); Safari braucht aber 206 mit Content-Range, sonst
+// spielt es Videos nicht. Wir holen die Datei vom Asset-Server und geben
+// gestreamt nur den gewünschten Ausschnitt weiter.
+// Hat der Browser die Datei schon (If-None-Match), kommt nur "304
+// unverändert" zurück — sonst lüde jeder Besuch alle Medien neu
+async function serveMedia(request, env, url) {
+	if (request.method !== "GET" && request.method !== "HEAD") {
+		return new Response("so nicht", { status: 405, headers: { allow: "GET, HEAD" } });
+	}
+	const cond = new Headers();
+	for (const h of ["if-none-match", "if-modified-since"]) {
+		const v = request.headers.get(h);
+		if (v) cond.set(h, v);
+	}
+	const res = await env.ASSETS.fetch(new Request(url.toString(), { method: "GET", headers: cond }));
+	const headers = new Headers(res.headers);
+	headers.set("accept-ranges", "bytes");
+	if (res.status === 304) return new Response(null, { status: 304, headers });
+	const ganz = () => new Response(request.method === "HEAD" ? null : res.body, { status: res.status, headers });
+	if (!res.ok || !res.body) return ganz();
+
+	// nur ein einzelner Bereich; mehrere oder kaputte -> ganze Datei
+	const m = /^bytes=(\d*)-(\d*)$/.exec((request.headers.get("range") || "").trim());
+	if (!m || (m[1] === "" && m[2] === "")) return ganz();
+	// If-Range: hat sich die Datei inzwischen geändert, die ganze neue
+	// statt eines Ausschnitts, der nicht mehr zum Rest passt
+	const ifRange = request.headers.get("if-range");
+	if (ifRange && ifRange !== res.headers.get("etag")) return ganz();
+
+	// Größe aus dem Header; fehlt sie (die Bindung schickt sie nicht
+	// immer mit), einmal ganz lesen — Medien sind ohnehin < 25 MiB
+	let size = Number(res.headers.get("content-length")) || 0;
+	let buf = null;
+	if (!size) {
+		buf = await res.arrayBuffer();
+		size = buf.byteLength;
+	}
+	const verwerfen = () => {
+		if (!buf) res.body.cancel();
+	};
+	let start;
+	let end;
+	if (m[1] === "") {
+		start = Math.max(0, size - Number(m[2]));
+		end = size - 1;
+	} else {
+		start = Number(m[1]);
+		end = m[2] === "" ? size - 1 : Math.min(Number(m[2]), size - 1);
+	}
+	if (start >= size || start > end) {
+		verwerfen();
+		headers.set("content-range", `bytes */${size}`);
+		headers.delete("content-length");
+		return new Response(null, { status: 416, headers });
+	}
+	headers.set("content-range", `bytes ${start}-${end}/${size}`);
+	headers.set("content-length", String(end - start + 1));
+	if (request.method === "HEAD") {
+		verwerfen();
+		return new Response(null, { status: 206, headers });
+	}
+	if (buf) return new Response(buf.slice(start, end + 1), { status: 206, headers });
+	// Ausschnitt aus dem Strom schneiden, danach abbrechen
+	let pos = 0;
+	const { readable, writable } = new TransformStream({
+		transform(chunk, ctrl) {
+			const from = pos;
+			const to = pos + chunk.byteLength;
+			pos = to;
+			if (to <= start) return;
+			ctrl.enqueue(chunk.subarray(Math.max(0, start - from), Math.min(chunk.byteLength, end + 1 - from)));
+			if (to > end) ctrl.terminate();
+		},
+	});
+	res.body.pipeTo(writable).catch(() => {});
+	return new Response(readable, { status: 206, headers });
+}
+
+// Ganze Filme (zu groß für die Website-Dateien, die höchstens 25 MiB
+// haben dürfen) liegen in Stücken im KV-Speicher FILME: "<name>/0",
+// "<name>/1", … und "<name>/meta" mit {size, chunk, count, type}. Hier
+// werden sie wieder zu einer einzigen Datei mit Byte-Ranges zusammen-
+// gesetzt. Eine Teil-Anfrage bekommt höchstens bis zum Ende des Stücks,
+// in dem sie beginnt; den Rest fordert der Browser von selbst nach
+async function serveFilm(request, env, url) {
+	if (request.method !== "GET" && request.method !== "HEAD") {
+		return new Response("so nicht", { status: 405, headers: { allow: "GET, HEAD" } });
+	}
+	const name = decodeURIComponent(url.pathname.slice("/film/".length));
+	const meta = env.FILME && name && (await env.FILME.get(`${name}/meta`, { type: "json", cacheTtl: 3600 }));
+	if (!meta) return new Response("nicht da", { status: 404 });
+	const { size, chunk, count } = meta;
+	const headers = new Headers({
+		"content-type": meta.type || "video/mp4",
+		"accept-ranges": "bytes",
+		"cache-control": "public, max-age=86400",
+	});
+	const stueck = (k) => env.FILME.get(`${name}/${k}`, { type: "stream", cacheTtl: 86400 });
+
+	const m = /^bytes=(\d*)-(\d*)$/.exec((request.headers.get("range") || "").trim());
+	if (!m || (m[1] === "" && m[2] === "")) {
+		// ohne Range: alle Stücke nacheinander
+		headers.set("content-length", String(size));
+		if (request.method === "HEAD") return new Response(null, { status: 200, headers });
+		const { readable, writable } = new TransformStream();
+		(async () => {
+			for (let k = 0; k < count; k++) {
+				const s = await stueck(k);
+				if (!s) throw new Error(`Stück ${k} fehlt`);
+				await s.pipeTo(writable, { preventClose: true });
+			}
+			await writable.close();
+		})().catch((e) => writable.abort(e));
+		return new Response(readable, { status: 200, headers });
+	}
+
+	let start;
+	let end;
+	if (m[1] === "") {
+		start = Math.max(0, size - Number(m[2]));
+		end = size - 1;
+	} else {
+		start = Number(m[1]);
+		end = m[2] === "" ? size - 1 : Math.min(Number(m[2]), size - 1);
+	}
+	if (start >= size || start > end) {
+		headers.set("content-range", `bytes */${size}`);
+		return new Response(null, { status: 416, headers });
+	}
+	const k = Math.floor(start / chunk);
+	end = Math.min(end, Math.min(size, (k + 1) * chunk) - 1);
+	headers.set("content-range", `bytes ${start}-${end}/${size}`);
+	headers.set("content-length", String(end - start + 1));
+	if (request.method === "HEAD") return new Response(null, { status: 206, headers });
+
+	const s = await stueck(k);
+	if (!s) return new Response("Stück fehlt", { status: 502 });
+	const from = start - k * chunk;
+	const to = end - k * chunk;
+	let pos = 0;
+	const { readable, writable } = new TransformStream({
+		transform(c, ctrl) {
+			const a = pos;
+			const b = pos + c.byteLength;
+			pos = b;
+			if (b <= from) return;
+			ctrl.enqueue(c.subarray(Math.max(0, from - a), Math.min(c.byteLength, to + 1 - a)));
+			if (b > to) ctrl.terminate();
+		},
+	});
+	s.pipeTo(writable).catch(() => {});
+	return new Response(readable, { status: 206, headers });
+}

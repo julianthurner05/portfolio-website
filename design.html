@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="de">
+	<head>
+		<meta charset="utf-8" />
+		<!-- viewport-fit=cover: die Projekte dürfen am Handy bis unter die
+		     Leisten von Safari reichen -->
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+		<!-- Farbe der Safari-Leisten; script.js nimmt sie vom aktuellen Bild -->
+		<meta name="theme-color" content="#141414" />
+		<meta name="robots" content="noindex" />
+		<title>Design – Julian Thurner</title>
+		<link rel="icon" href="favicon.svg" type="image/svg+xml" />
+		<link rel="icon" href="favicon.png" type="image/png" sizes="96x96" />
+		<link rel="apple-touch-icon" href="apple-touch-icon.png" />
+		<!-- nur die Schnitte, die diese Seite zeigt: Regular (Titel, Knöpfe,
+		     Pfeile) und Bold (aktiver Menüpunkt) -->
+		<link rel="preload" href="fonts/NeueMontreal-Regular.otf" as="font" type="font/otf" crossorigin />
+		<link rel="preload" href="fonts/NeueMontreal-Bold.otf" as="font" type="font/otf" crossorigin />
+		<link rel="stylesheet" href="styles.css" />
+	</head>
+	<body>
+		<header class="topbar">
+			<span class="wordmark">Julian Thurner</span>
+			<nav>
+				<a href="/musik">Musik</a>
+				<a href="/design" aria-current="page">Design</a>
+				<a href="/text">Text</a>
+			</nav>
+			<a href="/about">Über mich</a>
+		</header>
+		<div class="cinema-bar">
+			<button class="c-play" type="button">pause</button>
+			<div class="c-track"><div class="c-prog"></div></div>
+			<span class="c-time">0:00 / 0:00</span>
+		</div>
+		<button class="cinema-close" aria-label="Film schließen" type="button">×</button>
+		<div id="cursor" aria-hidden="true"></div>
+		<div id="cursor-ring" aria-hidden="true"></div>
+
+		<main class="snap">
+			<section class="hero media-hero" id="liebes-tagebuch">
+				<div class="slider">
+					<div class="slide-clip">
+					<div class="slides">
+						<figure data-film data-film-src="film/liebes-tagebuch-720.mp4">
+							<div class="work-frame">
+								<video src="media/liebes-tagebuch.mp4" data-poster="media/liebes-tagebuch-poster.jpg" muted loop playsinline preload="none"></video>
+							</div>
+						</figure>
+						<figure>
+							<div class="work-frame">
+								<img data-src="media/liebes-tagebuch-installation.jpg" decoding="sync" alt="Fitting Room: eine Umkleidekabine aus grauen Vorhängen, darin sitzt ein Besucher mit Kopfhörern" />
+							</div>
+						</figure>
+						<figure>
+							<div class="work-frame">
+								<img data-src="media/liebes-tagebuch-zine.jpg" decoding="sync" alt="Alle Doppelseiten des Zines im Überblick: gesetzte Einträge auf Weiß, handgeschriebene Seiten auf Schwarz" />
+							</div>
+						</figure>
+					</div>
+					</div>
+					<button class="slide-nav prev" aria-label="Vorheriges Bild">←</button>
+					<button class="slide-nav next" aria-label="Nächstes Bild">→</button>
+				</div>
+				<h1>Liebes Tagebuch, ich pass nicht rein</h1>
+				<button class="pill film-btn" type="button">Film anschauen</button>
+				<button class="pill more" aria-expanded="false" aria-controls="liebes-tagebuch-info">Mehr erfahren</button>
+				<div class="infobox" id="liebes-tagebuch-info">
+					<div class="infobox-head">
+						<h2>Liebes Tagebuch, ich pass nicht rein</h2>
+						<button class="close" aria-label="Schließen">×</button>
+					</div>
+					<div class="cols">
+						<p>
+							Mein Diplomprojekt beleuchtet eine oft missverstandene Krankheit
+							aus einer neuen Richtung. Es erzählt die Geschichte einer
+							ehemals Betroffenen, und die zeigt vor allem eines: Auch sie
+							will, so wie wir alle, einfach nur dazugehören.
+						</p>
+						<p>
+							Das ewig währende Gefühl, nicht hineinzupassen, wirft eine
+							vermeintliche Lösung auf: sich in Idealbilder zu pressen, sich
+							kleinzumachen, zurückzunehmen, ein verzerrtes Spiegelbild
+							geradezubiegen. Hineinpassen zu wollen wird zur Sucht. Denn viel
+							mehr als alles andere steckt das Menschsein hinter Magersucht.
+						</p>
+						<p>
+							Erzählt wird in einem abstrakten Film mit Voice-Over und in
+							einem Booklet aus gesetzten Tagebucheinträgen und
+							handgeschriebenen Seiten. In der Ausstellung wurde das Tagebuch
+							zur Hörstation: eine Umkleidekabine, in der man Platz nimmt und
+							den Einträgen zuhört.
+						</p>
+					</div>
+					<div class="facts">
+						<p class="fact"><span>Projekt</span>Abstrakter Film · Voice-Over · Booklet<br />Diplom · Analog · Digital</p>
+					</div>
+				</div>
+			</section>
+
+			<section class="hero media-hero" id="ich-werde-ich">
+				<div class="slider">
+					<div class="slide-clip">
+					<div class="slides">
+						<figure>
+							<div class="work-frame">
+								<video src="media/ich-werde-ich.mp4" data-poster="media/ich-werde-ich-poster.jpg" data-portrait="media/ich-werde-ich-hochformat.mp4" data-portrait-poster="media/ich-werde-ich-hochformat-poster.jpg" muted loop playsinline preload="none"></video>
+							</div>
+						</figure>
+						<figure>
+							<div class="work-frame">
+								<img data-src="media/ich-werde-ich-3.jpg" decoding="sync" alt="Violetter Umschlag des Gedichtbands Ich werde Ich mit verstreuten Gedichttiteln und Namen" />
+							</div>
+						</figure>
+						<figure>
+							<div class="work-frame">
+								<img data-src="media/ich-werde-ich-1.jpg" decoding="sync" alt="Doppelseite mit dem Gedicht Lebensabschnittsstimmung" />
+							</div>
+						</figure>
+						<figure>
+							<div class="work-frame">
+								<img data-src="media/ich-werde-ich-2.jpg" decoding="sync" alt="Doppelseite mit dem Gedicht Rattenbestand" />
+							</div>
+						</figure>
+					</div>
+					</div>
+					<button class="slide-nav prev" aria-label="Vorheriges Bild">←</button>
+					<button class="slide-nav next" aria-label="Nächstes Bild">→</button>
+				</div>
+				<h1>Such mir ein paar Texte…</h1>
+				<button class="pill more" aria-expanded="false" aria-controls="ich-werde-ich-info">Mehr erfahren</button>
+				<div class="infobox" id="ich-werde-ich-info">
+					<div class="infobox-head">
+						<h2>Such mir ein paar Texte…</h2>
+						<button class="close" aria-label="Schließen">×</button>
+					</div>
+					<div class="cols">
+						<p>
+							Der Textworkshop mit Sonja Knecht hat uns befreit, zumindest für
+							drei Tage: von unseren Laptops, von Künstlicher Intelligenz und
+							von allem, was da draußen sonst noch so schlummert. Im
+							Mittelpunkt standen das Schreiben mit der Hand und die Arbeit
+							miteinander – das war dann auch ganz neu für uns.
+						</p>
+						<p>
+							So entstand unser Booklet „Such mir ein paar Texte die mir
+							helfen ich aber nicht genau weiß was sie heißen die interessant
+							sind“. Danach hatten wir wirklich keine Lust mehr auf KI.
+						</p>
+					</div>
+					<div class="facts">
+						<p class="fact"><span>Projekt</span>Text-Workshop · Booklet<br />Analog · Type Design · Publikation</p>
+						<p class="fact"><span>Mit</span>Luisa Riegler<br />Emma Schmidtleitner<br />Marcin Hentsch</p>
+					</div>
+				</div>
+			</section>
+
+			<section class="hero media-hero" id="wiener-festwochen">
+				<div class="slider">
+					<div class="slide-clip">
+					<div class="slides">
+						<figure data-film>
+							<div class="work-frame">
+								<video src="media/wiener-festwochen-kloszene.mp4" data-poster="media/wiener-festwochen-kloszene-poster.jpg" data-portrait="media/wiener-festwochen-kloszene-hochformat.mp4" data-portrait-poster="media/wiener-festwochen-kloszene-hochformat-poster.jpg" muted loop playsinline preload="none"></video>
+							</div>
+						</figure>
+						<figure data-film>
+							<div class="work-frame">
+								<video src="media/wiener-festwochen-standszene.mp4" data-poster="media/wiener-festwochen-standszene-poster.jpg" data-portrait="media/wiener-festwochen-standszene-hochformat.mp4" data-portrait-poster="media/wiener-festwochen-standszene-hochformat-poster.jpg" muted loop playsinline preload="none"></video>
+							</div>
+						</figure>
+						<figure data-film>
+							<div class="work-frame">
+								<video src="media/wiener-festwochen-bimszene.mp4" data-poster="media/wiener-festwochen-bimszene-poster.jpg" data-portrait="media/wiener-festwochen-bimszene-hochformat.mp4" data-portrait-poster="media/wiener-festwochen-bimszene-hochformat-poster.jpg" muted loop playsinline preload="none"></video>
+							</div>
+						</figure>
+					</div>
+					</div>
+					<button class="slide-nav prev" aria-label="Vorheriger Spot">←</button>
+					<button class="slide-nav next" aria-label="Nächster Spot">→</button>
+				</div>
+				<h1>Kinokampagne Wiener Festwochen</h1>
+				<button class="pill film-btn" type="button">Film anschauen</button>
+				<button class="pill more" aria-expanded="false" aria-controls="wiener-festwochen-info">Mehr erfahren</button>
+				<div class="infobox" id="wiener-festwochen-info">
+					<div class="infobox-head">
+						<h2>Kinokampagne Wiener Festwochen</h2>
+						<button class="close" aria-label="Schließen">×</button>
+					</div>
+					<div class="cols">
+						<p>
+							Für die 75. Wiener Festwochen gab es in unserer Klasse einen
+							internen Wettbewerb um die Social-Media-Kampagne. Daraus ist
+							eine dreiteilige Videoserie entstanden: Österreichische Ikonen
+							reden in ganz alltäglichen Situationen über die Festwochen und
+							ihren bevorstehenden 75. Geburtstag.
+						</p>
+						<p>
+							Neben den sozialen Medien gibt es die Spots auch in einer
+							Kinofassung, die als Werbung in den Wiener Programmkinos lief.
+						</p>
+					</div>
+					<div class="facts">
+						<p class="fact"><span>Projekt</span>Kino- und Social-Media-Kampagne<br />Wettbewerb · Animation · Digital</p>
+						<p class="fact"><span>Mit</span>Clara Kogler</p>
+					</div>
+				</div>
+			</section>
+
+			<section class="hero media-hero" id="sinn-des-lebens">
+				<div class="slider">
+					<div class="slide-clip">
+					<div class="slides">
+						<figure>
+							<div class="work-frame">
+								<img data-src="media/sinn-des-lebens-1.jpg" decoding="sync" alt="Ein Stapel Hefte „Der Sinn des Lebens“, auf dem Umschlag eine ältere Frau mit gemustertem Kopftuch, die mit Strohhalm aus einer Getränkedose trinkt" />
+							</div>
+						</figure>
+						<figure>
+							<div class="work-frame">
+								<img data-src="media/sinn-des-lebens-2.jpg" decoding="sync" alt="Doppelseite mit einer Collage aus Erdkugel, Orchideen und einem Handspiegel, dazu Zeilen über die Frage, ob das Ganze überhaupt einen Sinn hat" />
+							</div>
+						</figure>
+						<figure>
+							<div class="work-frame">
+								<img data-src="media/sinn-des-lebens-3.jpg" decoding="sync" alt="Doppelseite mit einem vielfach gespiegelten Männerporträt und kurzen Textzeilen" />
+							</div>
+						</figure>
+						<figure>
+							<div class="work-frame">
+								<img data-src="media/sinn-des-lebens-4.jpg" decoding="sync" alt="Doppelseite mit Meer von oben, einem Boot und Schwimmenden, dazu Zeilen über unschiffbare Meere" />
+							</div>
+						</figure>
+						<figure>
+							<div class="work-frame">
+								<img data-src="media/sinn-des-lebens-5.jpg" decoding="sync" alt="Rück- und Vorderseite des Hefts: zwei Menschen in Rollstühlen im Meer und der Titel „Der Sinn des Lebens“" />
+							</div>
+						</figure>
+						<figure>
+							<div class="work-frame">
+								<img data-src="media/sinn-des-lebens-6.jpg" decoding="sync" alt="Plakat „Der Sinn des Lebens“ an einer weißen Wand zwischen Pflanzen" />
+							</div>
+						</figure>
+					</div>
+					</div>
+					<button class="slide-nav prev" aria-label="Vorheriges Bild">←</button>
+					<button class="slide-nav next" aria-label="Nächstes Bild">→</button>
+				</div>
+				<h1>Der Sinn des Lebens</h1>
+				<button class="pill more" aria-expanded="false" aria-controls="sinn-des-lebens-info">Mehr erfahren</button>
+				<div class="infobox" id="sinn-des-lebens-info">
+					<div class="infobox-head">
+						<h2>Der Sinn des Lebens</h2>
+						<button class="close" aria-label="Schließen">×</button>
+					</div>
+					<div class="cols">
+						<p>
+							Dieses Zine mit dazugehörigem Poster ist eine abstrakte
+							Auseinandersetzung mit dem Sinn des Lebens – und mit der
+							Sinnlosigkeit. Auf acht Seiten ausführlich ausgeführt, nicht
+							vollkommen und doch in sich geschlossen.
+						</p>
+						<p>
+							Es soll zum Denken anregen und vielleicht auch zum Schmunzeln.
+						</p>
+					</div>
+					<div class="facts">
+						<p class="fact"><span>Projekt</span>Zine · Poster</p>
+					</div>
+				</div>
+			</section>
+			<section class="hero media-hero" id="asoziale-medien">
+				<div class="slider">
+					<div class="slide-clip">
+					<div class="slides">
+						<figure data-film>
+							<div class="work-frame">
+								<video src="media/asoziale-medien-1.mp4" data-poster="media/asoziale-medien-1-poster.jpg" muted loop playsinline preload="none"></video>
+							</div>
+						</figure>
+						<figure>
+							<div class="work-frame">
+								<video src="media/asoziale-medien-2.mp4" data-poster="media/asoziale-medien-2-poster.jpg" muted loop playsinline preload="none"></video>
+							</div>
+						</figure>
+						<figure>
+							<div class="work-frame">
+								<img data-src="media/asoziale-medien-3.jpg" decoding="sync" alt="Übersicht der Ausstellung: Projekte wie Connected, Sallonières und Wischfingersystem mit kurzen Beschreibungen, weiß auf Schwarz" />
+							</div>
+						</figure>
+					</div>
+					</div>
+					<button class="slide-nav prev" aria-label="Vorheriges Bild">←</button>
+					<button class="slide-nav next" aria-label="Nächstes Bild">→</button>
+				</div>
+				<h1>Asoziale Medien</h1>
+				<button class="pill film-btn" type="button">Film anschauen</button>
+				<button class="pill more" aria-expanded="false" aria-controls="asoziale-medien-info">Mehr erfahren</button>
+				<div class="infobox" id="asoziale-medien-info">
+					<div class="infobox-head">
+						<h2>Asoziale Medien</h2>
+						<button class="close" aria-label="Schließen">×</button>
+					</div>
+					<div class="cols">
+						<p>
+							Nach einer langen Auseinandersetzung und zahlreichen Vorträgen
+							zu allen Themen rund um (a)soziale Medien ist die Instagram
+							Exhibition der Meister*innen entstanden: eine Ausstellung auf
+							Instagram mit insgesamt 17 Projekten und Konzepten.
+						</p>
+						<p>
+							Für das Erscheinungsbild und die visuelle Aufbereitung der
+							Ausstellung waren wir zu zweit zuständig.
+						</p>
+					</div>
+					<div class="facts">
+						<p class="fact"><span>Projekt</span>Instagram Exhibition Design<br />Ausstellung · Digital · Animation</p>
+						<p class="fact"><span>Mit</span>Marcin Hentsch</p>
+					</div>
+				</div>
+			</section>
+		</main>
+
+		<script src="script.js"></script>
+	</body>
+</html>

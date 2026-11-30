@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="de">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="robots" content="noindex" />
+		<title>Musik – Julian Thurner</title>
+		<link rel="icon" href="favicon.svg" type="image/svg+xml" />
+		<link rel="icon" href="favicon.png" type="image/png" sizes="96x96" />
+		<link rel="apple-touch-icon" href="apple-touch-icon.png" />
+		<link rel="preload" href="fonts/NeueMontreal-Light.otf" as="font" type="font/otf" crossorigin />
+		<link rel="preload" href="fonts/NeueMontreal-Regular.otf" as="font" type="font/otf" crossorigin />
+		<link rel="preload" href="fonts/NeueMontreal-Medium.otf" as="font" type="font/otf" crossorigin />
+		<link rel="preload" href="fonts/NeueMontreal-Bold.otf" as="font" type="font/otf" crossorigin />
+		<link rel="preload" href="fonts/ABCOtto-Light-Trial.otf" as="font" type="font/otf" crossorigin />
+		<link rel="preload" href="fonts/ABCOtto-LightItalic-Trial.otf" as="font" type="font/otf" crossorigin />
+		<link rel="stylesheet" href="styles.css" />
+	</head>
+	<body>
+		<header class="topbar">
+			<span class="wordmark">Julian Thurner</span>
+			<nav>
+				<a href="/musik" aria-current="page">Musik</a>
+				<a href="/design">Design</a>
+				<a href="/text">Text</a>
+			</nav>
+			<a href="/about">Über mich</a>
+		</header>
+		<div id="cursor" aria-hidden="true"></div>
+		<div id="cursor-ring" aria-hidden="true"></div>
+
+		<div id="viz" aria-hidden="true"></div>
+		<main>
+			<div class="page listen">
+				<ul class="tracks">
+					<li class="track" data-src="audio/2026-11-18-improvisation.mp3">
+						<span class="t-title">untitled <span class="paren">(</span>18.11.2026<span class="paren">)</span></span>
+						<button class="t-btn" type="button" aria-label="untitled vom 18.11.2026 abspielen">play</button>
+						<span class="t-bar" aria-hidden="true"></span>
+					</li>
+					<li class="track" data-src="audio/consolation-no-3-liszt.mp3">
+						<span class="t-title">Consolation No. 3 <span class="paren">(</span>Liszt<span class="paren">)</span></span>
+						<button class="t-btn" type="button" aria-label="Consolation No. 3 von Liszt abspielen">play</button>
+						<span class="t-bar" aria-hidden="true"></span>
+					</li>
+					<li class="track" data-src="audio/2026-10-14-improvisation-1.mp3">
+						<span class="t-title">untitled <span class="paren">(</span>14.10.2026<span class="paren">)</span></span>
+						<button class="t-btn" type="button" aria-label="untitled vom 14.10.2026, erste Aufnahme, abspielen">play</button>
+						<span class="t-bar" aria-hidden="true"></span>
+					</li>
+					<li class="track" data-src="audio/2026-10-14-improvisation-2.mp3">
+						<span class="t-title">untitled <span class="paren">(</span>14.10.2026<span class="paren">)</span></span>
+						<button class="t-btn" type="button" aria-label="untitled vom 14.10.2026, zweite Aufnahme, abspielen">play</button>
+						<span class="t-bar" aria-hidden="true"></span>
+					</li>
+					<li class="track" data-src="audio/gymnopedie-no-1-satie.mp3">
+						<span class="t-title">Gymnopédie No. 1 <span class="paren">(</span>Satie<span class="paren">)</span></span>
+						<button class="t-btn" type="button" aria-label="Gymnopédie No. 1 von Satie abspielen">play</button>
+						<span class="t-bar" aria-hidden="true"></span>
+					</li>
+					<li class="track" data-src="audio/2026-09-02-improvisation.mp3">
+						<span class="t-title">untitled <span class="paren">(</span>02.09.2026<span class="paren">)</span></span>
+						<button class="t-btn" type="button" aria-label="untitled vom 02.09.2026 abspielen">play</button>
+						<span class="t-bar" aria-hidden="true"></span>
+					</li>
+					<li class="track" data-src="audio/clair-de-lune-debussy.mp3">
+						<span class="t-title">Clair de Lune <span class="paren">(</span>Debussy<span class="paren">)</span></span>
+						<button class="t-btn" type="button" aria-label="Clair de Lune von Debussy abspielen">play</button>
+						<span class="t-bar" aria-hidden="true"></span>
+					</li>
+					<li class="track" data-src="audio/2026-08-25-improvisation.mp3">
+						<span class="t-title">untitled <span class="paren">(</span>25.08.2026<span class="paren">)</span></span>
+						<button class="t-btn" type="button" aria-label="untitled vom 25.08.2026 abspielen">play</button>
+						<span class="t-bar" aria-hidden="true"></span>
+					</li>
+					<li class="track" data-src="audio/2026-08-22-improvisation.mp3">
+						<span class="t-title">untitled <span class="paren">(</span>22.08.2026<span class="paren">)</span></span>
+						<button class="t-btn" type="button" aria-label="untitled vom 22.08.2026 abspielen">play</button>
+						<span class="t-bar" aria-hidden="true"></span>
+					</li>
+					<li class="track" data-src="audio/2026-08-16-improvisation.mp3">
+						<span class="t-title">untitled <span class="paren">(</span>16.08.2026<span class="paren">)</span></span>
+						<button class="t-btn" type="button" aria-label="untitled vom 16.08.2026 abspielen">play</button>
+						<span class="t-bar" aria-hidden="true"></span>
+					</li>
+					<li class="track" data-src="audio/nocturne-op-9-no-2-chopin.mp3">
+						<span class="t-title">Nocturne op. 9 No. 2 <span class="paren">(</span>Chopin<span class="paren">)</span></span>
+						<button class="t-btn" type="button" aria-label="Nocturne Opus 9 Nummer 2 von Chopin abspielen">play</button>
+						<span class="t-bar" aria-hidden="true"></span>
+					</li>
+					<li class="track" data-src="audio/2026-07-11-improvisation.mp3">
+						<span class="t-title">untitled <span class="paren">(</span>11.07.2026<span class="paren">)</span></span>
+						<button class="t-btn" type="button" aria-label="untitled vom 11.07.2026 abspielen">play</button>
+						<span class="t-bar" aria-hidden="true"></span>
+					</li>
+					<li class="track" data-src="audio/fuer-alina-paert.mp3">
+						<span class="t-title">Für Alina <span class="paren">(</span>Pärt<span class="paren">)</span></span>
+						<button class="t-btn" type="button" aria-label="Für Alina von Pärt abspielen">play</button>
+						<span class="t-bar" aria-hidden="true"></span>
+					</li>
+					<li class="track" data-src="audio/2026-05-30-improvisation.mp3">
+						<span class="t-title">untitled <span class="paren">(</span>30.05.2026<span class="paren">)</span></span>
+						<button class="t-btn" type="button" aria-label="untitled vom 30.05.2026 abspielen">play</button>
+						<span class="t-bar" aria-hidden="true"></span>
+					</li>
+				</ul>
+			</div>
+		</main>
+
+		<script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.4/p5.min.js"></script>
+		<script src="https://unpkg.com/lenis@1.1.13/dist/lenis.min.js"></script>
+		<script src="script.js"></script>
+	</body>
+</html>

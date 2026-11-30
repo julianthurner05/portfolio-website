@@ -1,0 +1,1609 @@
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// Escape schließt offene Infobox-Panels
+addEventListener("keydown", (e) => {
+	if (e.key !== "Escape") return;
+	for (const hero of document.querySelectorAll(".hero.open")) {
+		hero.classList.remove("open");
+		hero.querySelector(".more").setAttribute("aria-expanded", "false");
+	}
+});
+
+// Infobox-Panel pro Projekt: taucht aus der Unschärfe auf, X schließt
+for (const hero of document.querySelectorAll(".hero")) {
+	const more = hero.querySelector(".more");
+	const close = hero.querySelector(".close");
+	if (!more || !close) continue;
+	more.addEventListener("click", () => {
+		hero.classList.add("open");
+		more.setAttribute("aria-expanded", "true");
+	});
+	close.addEventListener("click", () => {
+		hero.classList.remove("open");
+		more.setAttribute("aria-expanded", "false");
+		more.focus();
+	});
+}
+
+// Hörseite: ein gemeinsamer Player, eine Spur zur Zeit,
+// rote Linie unter der laufenden Zeile zeigt den Fortschritt
+const trackList = document.querySelectorAll(".track");
+if (trackList.length) {
+	const audio = new Audio();
+	let current = null;
+	const btnOf = (li) => li.querySelector(".t-btn");
+	let barCur = 0;
+	const stopRow = (li) => {
+		btnOf(li).textContent = "play";
+		// die Linie bleibt stehen: gehörte Spuren behalten ihren Fortschritt
+	};
+	// Playbar extrem weich: die Linie läuft dem echten Stand träge nach
+	(function bar() {
+		if (current && audio.duration) {
+			const t = (audio.currentTime / audio.duration) * 100;
+			barCur += (t - barCur) * 0.06;
+			current.style.setProperty("--p", barCur.toFixed(3) + "%");
+		}
+		requestAnimationFrame(bar);
+	})();
+
+	// Hörmodus: Liste blendet aus, die laufende Zeile rückt in die
+	// Bildschirmmitte, dahinter läuft ein audio-reaktives p5-Visual.
+	// Jeder Track bekommt sein eigenes — bewusst frei von der
+	// Formensprache der Seite.
+	let viz = null;
+	function ensureViz() {
+		if (viz || !window.p5 || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+		const actx = new (window.AudioContext || window.webkitAudioContext)();
+		const an = actx.createAnalyser();
+		an.fftSize = 256;
+		actx.createMediaElementSource(audio).connect(an);
+		an.connect(actx.destination);
+		const bins = new Uint8Array(an.frequencyBinCount);
+		const wave = new Uint8Array(an.fftSize);
+		const band = (a, b) => {
+			let s = 0;
+			for (let i = a; i < b; i++) s += bins[i];
+			return s / ((b - a) * 255);
+		};
+
+		// Fünf Programme, je Track eines (Index modulo fünf) — alle aus
+		// ganz kleinen Punkten auf fast Weiß, jedes in anderer Formation
+		const PAPER = "#fcfcfc", BLUE = "#2440c9", RED = "#e8401c", YELLOW = "#f5c518", BLACK = "#141414";
+		const COLS = [BLUE, RED, YELLOW, BLACK];
+		const kreise = () => {
+			let t = 0;
+			return {
+				init() { t = 0; },
+				draw(s, lv) {
+					s.background(PAPER);
+					const cx = s.width / 2, cy = s.height / 2;
+					const u = Math.min(s.width, s.height);
+					t += 0.0012 + lv.low * 0.002;
+					s.noStroke();
+					const ringe = [
+						[0.16, BLUE, lv.low, 24, 1],
+						[0.28, RED, lv.mid, 38, -0.55],
+						[0.4, YELLOW, lv.high, 52, 0.35],
+						[0.52, BLACK, lv.mid, 68, -0.2],
+					];
+					for (const [rr, col, e, n, sp] of ringe) {
+						s.fill(col);
+						for (let i = 0; i < n; i++) {
+							const a = t * sp * 5 + (i / n) * s.TWO_PI;
+							const w = bins[(i * 3) % bins.length] / 255;
+							s.circle(cx + Math.cos(a) * u * rr, cy + Math.sin(a) * u * rr, 2 + e * 5 + w * 4);
+						}
+					}
+					s.fill(BLACK);
+					s.circle(cx, cy, 3 + lv.low * 8);
+				},
+			};
+		};
+		const puls = () => {
+			let rings = [], cool = 0;
+			return {
+				init() { rings = []; cool = 0; },
+				draw(s, lv) {
+					s.background(PAPER);
+					const cx = s.width / 2, cy = s.height / 2;
+					if (lv.low > 0.4 && cool <= 0) {
+						rings.push([0, COLS[rings.length % 4]]);
+						cool = 12;
+					}
+					cool--;
+					rings = rings.filter((r) => r[0] < s.width * 0.8);
+					s.noStroke();
+					for (const r of rings) {
+						r[0] += 1.5 + lv.low * 6;
+						const n = Math.max(14, Math.floor(r[0] / 7));
+						s.fill(r[1]);
+						for (let i = 0; i < n; i++) {
+							const a = (i / n) * s.TWO_PI;
+							s.circle(cx + Math.cos(a) * r[0], cy + Math.sin(a) * r[0], 2 + lv.mid * 4);
+						}
+					}
+					s.fill(BLACK);
+					s.circle(cx, cy, 3 + lv.low * 9);
+				},
+			};
+		};
+		const raster = () => {
+			return {
+				init() {},
+				draw(s, lv) {
+					s.background(PAPER);
+					const n = 26, c = s.width / n, m = Math.ceil(s.height / c);
+					s.noStroke();
+					let k = 0;
+					for (let y = 0; y < m; y++)
+						for (let x = 0; x < n; x++) {
+							const e = bins[(k * 5) % bins.length] / 255;
+							s.fill(COLS[(x + y) % 4]);
+							s.circle(x * c + c / 2, y * c + c / 2, 1.2 + e * 6);
+							k++;
+						}
+				},
+			};
+		};
+		const wellen = () => {
+			return {
+				init() {},
+				draw(s, lv) {
+					s.background(PAPER);
+					const rows = 6;
+					s.noStroke();
+					for (let r = 0; r < rows; r++) {
+						const y0 = (s.height * (r + 1)) / (rows + 1);
+						s.fill(COLS[r % 4]);
+						for (let i = 0; i < wave.length; i += 10) {
+							const x = (i / wave.length) * s.width;
+							const amp = (0.25 + r * 0.1) * (0.4 + lv.mid * 1.4);
+							s.circle(x, y0 + (wave[(i + r * 60) % wave.length] - 128) * amp, 2 + lv.high * 4);
+						}
+					}
+				},
+			};
+		};
+		const orbits = () => {
+			return {
+				init() {},
+				draw(s, lv) {
+					s.background(PAPER);
+					const cx = s.width / 2, cy = s.height / 2;
+					const u = Math.min(s.width, s.height);
+					s.noStroke();
+					for (let i = 0; i < 80; i++) {
+						const e = bins[i % bins.length] / 255;
+						const a = s.frameCount * (0.002 + i * 0.0004) + i;
+						const r = u * 0.05 + i * u * 0.0072;
+						s.fill(COLS[i % 4]);
+						s.circle(cx + Math.cos(a) * r, cy + Math.sin(a) * r * 0.75, 2 + e * 8);
+					}
+				},
+			};
+		};
+		const progs = [kreise(), puls(), raster(), wellen(), orbits()];
+		let prog = null;
+		let sk = null;
+		new p5((s) => {
+			sk = s;
+			s.setup = () => {
+				s.createCanvas(innerWidth, innerHeight).parent("viz");
+				s.noLoop();
+			};
+			s.windowResized = () => s.resizeCanvas(innerWidth, innerHeight);
+			s.draw = () => {
+				an.getByteFrequencyData(bins);
+				an.getByteTimeDomainData(wave);
+				const lv = { low: band(1, 8), mid: band(8, 40), high: band(40, 110) };
+				if (prog) prog.draw(s, lv);
+			};
+		});
+		viz = {
+			start(li) {
+				actx.resume();
+				if (!sk) return;
+				const idx = Array.prototype.indexOf.call(trackList, li);
+				prog = progs[((idx % progs.length) + progs.length) % progs.length];
+				// Grundzustand zurücksetzen, bevor das Programm übernimmt
+				sk.colorMode(sk.RGB, 255);
+				sk.rectMode(sk.CORNER);
+				sk.noStroke();
+				prog.init(sk);
+				sk.loop();
+			},
+			stop() {
+				setTimeout(() => sk && sk.noLoop(), 1300);
+			},
+		};
+	}
+	let moveTimer = 0;
+	const enterListening = (li) => {
+		ensureViz();
+		li.classList.add("current");
+		document.body.classList.add("listening");
+		if (lenis) lenis.stop();
+		// Jukebox: erst blendet der Rest der Liste aus, dann erst fährt
+		// der Titel in die Mitte und das Visual kommt dazu
+		clearTimeout(moveTimer);
+		moveTimer = setTimeout(() => {
+			// Layout-Position statt getBoundingClientRect, damit ein noch
+			// laufender Transform die Messung nicht verfälscht
+			let y = 0;
+			for (let el = li; el; el = el.offsetParent) y += el.offsetTop;
+			const center = y - scrollY + li.offsetHeight / 2;
+			li.style.transform = `translateY(${Math.round(innerHeight / 2 - center)}px)`;
+			document.body.classList.add("viz-in");
+			viz && viz.start(li);
+		}, 850);
+	};
+	const exitListening = () => {
+		clearTimeout(moveTimer);
+		if (lenis) lenis.start();
+		const cur = document.querySelector(".track.current");
+		document.body.classList.remove("listening");
+		document.body.classList.remove("viz-in");
+		// Scroll-Ausgleich nur, wenn die Zeile schon eingefahren war
+		if (cur && cur.style.transform) {
+			// Die Zeile bleibt optisch stehen: Transform fällt ohne
+			// Übergang weg, dafür springt der Scroll an die Stelle, an
+			// der ihre natürliche Position genau mittig liegt
+			let y = 0;
+			for (let el = cur; el; el = el.offsetParent) y += el.offsetTop;
+			cur.style.transition = "none";
+			cur.style.transform = "";
+			const top = Math.round(y + cur.offsetHeight / 2 - innerHeight / 2);
+			if (lenis) {
+				lenis.start();
+				lenis.scrollTo(top, { immediate: true });
+			} else {
+				window.scrollTo({ top, behavior: "instant" });
+			}
+			requestAnimationFrame(() => (cur.style.transition = ""));
+		}
+		for (const li of trackList) {
+			li.classList.remove("current");
+			li.style.transform = "";
+		}
+		viz && viz.stop();
+	};
+	audio.addEventListener("ended", () => {
+		if (current) {
+			stopRow(current);
+			current.style.setProperty("--p", "100%");
+			current._t = 0;
+		}
+		current = null;
+		exitListening();
+	});
+	for (const li of trackList) {
+		btnOf(li).addEventListener("click", () => {
+			const btn = btnOf(li);
+			if (current === li && !audio.paused) {
+				audio.pause();
+				btn.textContent = "play";
+				exitListening();
+				return;
+			}
+			if (current && current !== li) {
+				stopRow(current);
+				current._t = audio.currentTime;
+				current.classList.remove("current");
+				current.style.transform = "";
+			}
+			if (current !== li) {
+				current = li;
+				audio.src = li.dataset.src;
+				// dort weitermachen, wo die Spur zuletzt stand
+				if (li._t) {
+					audio.addEventListener(
+						"loadedmetadata",
+						() => {
+							if (li._t < audio.duration - 1) audio.currentTime = li._t;
+						},
+						{ once: true }
+					);
+				}
+				barCur = parseFloat(li.style.getPropertyValue("--p")) || 0;
+			}
+			audio.play().then(
+				() => {
+					btn.textContent = "pause";
+					enterListening(li);
+				},
+				() => {
+					// Datei fehlt noch: kurz "bald" zeigen
+					btn.textContent = "bald";
+					setTimeout(() => (btn.textContent = "play"), 1600);
+					current = null;
+				}
+			);
+		});
+	}
+}
+
+// Kontakt: baut aus den Feldern eine Mail und öffnet das Mailprogramm
+const form = document.querySelector("form.contact");
+if (form) {
+	form.addEventListener("submit", (e) => {
+		e.preventDefault();
+		const d = new FormData(form);
+		const subject = encodeURIComponent(`Anfrage von ${d.get("name")}`);
+		const body = encodeURIComponent(`${d.get("message")}\n\n${d.get("name")}\n${d.get("email")}`);
+		location.href = `mailto:me@julianthurner.com?subject=${subject}&body=${body}`;
+	});
+}
+
+// Leichtes Lenis-Smooth-Scrolling; die Snap-Startseite bleibt nativ
+let lenis = null;
+if (window.Lenis && !reduceMotion && !document.querySelector("main.snap") && !document.querySelector(".shelf")) {
+	lenis = new Lenis({ lerp: 0.14 });
+	(function raf(t) {
+		lenis.raf(t);
+		requestAnimationFrame(raf);
+	})(performance.now());
+}
+
+// Cursor-Duo: der Punkt folgt zügig, der Ring zieht wie durch
+// Watte hinterher; über Links wächst der Ring, beim Klick zuckt er
+const dot = document.getElementById("cursor");
+const ring = document.getElementById("cursor-ring");
+if (dot && ring && matchMedia("(pointer: fine)").matches) {
+	let px = 0, py = 0, dx = 0, dy = 0, rx = 0, ry = 0, seen = false;
+	const place = (el, x, y) =>
+		(el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`);
+	addEventListener("pointermove", (e) => {
+		px = e.clientX;
+		py = e.clientY;
+		if (!seen) {
+			seen = true;
+			dx = rx = px;
+			dy = ry = py;
+			dot.style.opacity = "1";
+			ring.style.opacity = "1";
+		}
+		document.body.classList.toggle("cursor-hover", !!e.target.closest("a, button"));
+		if (reduceMotion) {
+			place(dot, px, py);
+			place(ring, px, py);
+		}
+	});
+	document.documentElement.addEventListener("pointerleave", () => {
+		seen = false;
+		dot.style.opacity = "0";
+		ring.style.opacity = "0";
+	});
+	addEventListener("pointerdown", () => document.body.classList.add("cursor-down"));
+	addEventListener("pointerup", () => document.body.classList.remove("cursor-down"));
+	if (!reduceMotion) {
+		(function follow() {
+			dx += (px - dx) * 0.4;
+			dy += (py - dy) * 0.4;
+			rx += (px - rx) * 0.12;
+			ry += (py - ry) * 0.12;
+			place(dot, dx, dy);
+			place(ring, rx, ry);
+			requestAnimationFrame(follow);
+		})();
+	}
+}
+
+// Regal: das Rad setzt ein Ziel, das Regal gleitet sanft hin
+const shelf = document.querySelector(".shelf");
+if (shelf) {
+	let target = shelf.scrollLeft, cur = target, raf = null;
+	const step = () => {
+		cur += (target - cur) * 0.14;
+		if (Math.abs(target - cur) < 0.5) {
+			cur = target;
+			raf = null;
+		} else {
+			raf = requestAnimationFrame(step);
+		}
+		shelf.scrollLeft = cur;
+	};
+	shelf.addEventListener(
+		"wheel",
+		(e) => {
+			e.preventDefault();
+			e.stopPropagation();
+			target += Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+			target = Math.max(0, Math.min(shelf.scrollWidth - shelf.clientWidth, target));
+			if (reduceMotion) {
+				cur = target;
+				shelf.scrollLeft = target;
+			} else if (!raf) {
+				raf = requestAnimationFrame(step);
+			}
+		},
+		{ passive: false }
+	);
+	shelf.addEventListener("scroll", () => {
+		if (!raf) cur = target = shelf.scrollLeft;
+	});
+}
+
+// Rückweg zum Textemenü: die Bücher fahren von rechts herein
+const shelfReturn = document.querySelector(".shelf-return");
+if (shelfReturn) {
+	shelfReturn.addEventListener("click", () => {
+		if (reduceMotion) {
+			location.href = shelfReturn.dataset.href;
+			return;
+		}
+		shelfReturn.classList.add("in");
+		shelfReturn.addEventListener(
+			"transitionend",
+			() => (location.href = shelfReturn.dataset.href),
+			{ once: true }
+		);
+	});
+}
+
+// Hochformat fürs Handy: Videos mit Hochformat-Fassung (data-portrait,
+// data-portrait-poster) zeigen diese, solange der Bildschirm hochkant
+// steht; dreht man das Gerät, wechseln sie. Läuft vor dem Karussell,
+// damit dessen Kopien gleich die richtige Fassung übernehmen
+const portraitMQ = matchMedia("(orientation: portrait)");
+const applyOrientation = (initial) => {
+	for (const v of document.querySelectorAll("video[data-portrait]")) {
+		if (!v.dataset.landscape) {
+			v.dataset.landscape = v.getAttribute("src");
+			v.dataset.landscapePoster = v.dataset.poster || "";
+		}
+		const hoch = portraitMQ.matches;
+		const want = hoch ? v.dataset.portrait : v.dataset.landscape;
+		if (v.getAttribute("src") === want) continue;
+		const wasPlaying = !v.paused;
+		v.dataset.poster = hoch ? v.dataset.portraitPoster : v.dataset.landscapePoster;
+		v.src = want;
+		if (initial) continue;
+		// schon angefangen: neues Standbild für den Effekt, neu laden
+		if (v.hasAttribute("poster")) {
+			v.poster = v.dataset.poster;
+			v.dispatchEvent(new Event("posterset"));
+		}
+		if (v.preload !== "none") v.load();
+		if (wasPlaying) v.play().catch(() => {});
+	}
+};
+applyOrientation(true);
+portraitMQ.addEventListener("change", () => applyOrientation(false));
+
+// Galerie-Karussell: endlos in beide Richtungen, per Klonen an
+// beiden Enden ohne Rücklauf-Sprung; Videos spielen nur sichtbar
+for (const sl of document.querySelectorAll(".slider")) {
+	const slides = sl.querySelector(".slides");
+	const real = [...slides.children];
+	const n = real.length;
+	if (n > 1) {
+		const first = real[0].cloneNode(true);
+		const last = real[n - 1].cloneNode(true);
+		// die Kopien kennen ihr Original (der Linseneffekt übernimmt dessen Bild)
+		first.cloneOf = real[0];
+		last.cloneOf = real[n - 1];
+		for (const c of [first, last]) {
+			c.removeAttribute("data-film");
+			c.dataset.clone = "";
+			for (const v of c.querySelectorAll("video")) v.removeAttribute("autoplay");
+		}
+		slides.appendChild(first);
+		slides.insertBefore(last, slides.firstChild);
+	}
+	let i = n > 1 ? 1 : 0;
+	const set = (anim) => {
+		slides.style.transition = anim ? "" : "none";
+		slides.style.transform = `translateX(-${i * 100}%)`;
+		if (!anim) void slides.offsetWidth;
+	};
+	set(false);
+	// "Film anschauen" sitzt in der Titelzeile und zeigt sich nur,
+	// solange das Bild mit dem Film steht
+	const film = sl.closest(".hero")?.querySelector(".film-btn");
+	const showFilm = (on) => {
+		if (!film) return;
+		const f = slides.children[i];
+		const yes = on && f.hasAttribute("data-film");
+		film.classList.toggle("on", yes);
+		if (yes) film.figure = f;
+	};
+	showFilm(true);
+	// im Projekt-Karussell läuft nur das Video des sichtbaren Projekts
+	const hero = sl.closest(".hero");
+	const sichtbar = () =>
+		!hero ||
+		!hero.parentElement.classList.contains("deck") ||
+		hero.classList.contains("is-current") ||
+		hero.classList.contains("is-moving");
+	// beim ersten Laden wartet das Video, bis sein Standbild steht
+	const wartet = () => !!hero?.parentElement.classList.contains("hold");
+	// Ladeanzeige (.laedt, styles.css): am sichtbaren Video, solange es
+	// noch wartet oder abspielen soll, aber noch nicht genug Daten hat.
+	// Lässt der Browser es nicht spielen (z. B. iOS-Stromsparmodus), bleibt
+	// es pausiert, und es dreht sich nichts
+	const lade = () => {
+		const an = sichtbar();
+		const halt = wartet();
+		[...slides.children].forEach((f, k) => {
+			const v = f.querySelector("video");
+			if (!v) return;
+			const soll = an && k === i && !f.hasAttribute("data-clone");
+			const laedt = soll && !v.error && (halt || (!v.paused && v.readyState < 3));
+			f.querySelector(".work-frame")?.classList.toggle("laedt", laedt);
+		});
+	};
+	for (const f of real) {
+		const v = f.querySelector("video");
+		if (!v) continue;
+		for (const t of ["play", "playing", "waiting", "pause", "canplay", "loadstart", "emptied", "error"]) {
+			v.addEventListener(t, lade);
+		}
+	}
+	const syncVideos = () => {
+		const live = sichtbar() && !wartet();
+		[...slides.children].forEach((f, k) => {
+			const v = f.querySelector("video");
+			if (v) {
+				if (live && k === i && !f.hasAttribute("data-clone")) v.play().catch(() => {});
+				else v.pause();
+			}
+		});
+		lade();
+	};
+	sl.syncVideos = syncVideos;
+	sl.activeFigure = () => slides.children[i];
+	// Videos starten immer von vorn, wenn man wieder hinkommt: was nicht
+	// zu sehen ist, springt auf den Anfang, und der Effekt zeigt wieder
+	// das erste Bild (aus dem Poster) — so fährt es nahtlos herein
+	const rewind = (keep) => {
+		[...slides.children].forEach((f, k) => {
+			if (k === keep || f.hasAttribute("data-clone")) return;
+			const v = f.querySelector("video");
+			const fr = f.querySelector(".work-frame");
+			if (!v || (!v.currentTime && !fr?.live)) return;
+			v.pause();
+			v.currentTime = 0;
+			if (fr) {
+				fr.live = 0;
+				fr.redraw?.();
+			}
+		});
+	};
+	sl.rewind = () => rewind(-1);
+	let busy = false;
+	let settleT = 0;
+	const settle = () => {
+		clearTimeout(settleT);
+		if (!busy) return;
+		busy = false;
+		if (i === 0) {
+			i = n;
+			set(false);
+		} else if (i === n + 1) {
+			i = 1;
+			set(false);
+		}
+		syncVideos();
+		rewind(i);
+		showFilm(true);
+		sl.dispatchEvent(new Event("slidechange", { bubbles: true }));
+	};
+	const go = (d) => {
+		if (n < 2) return;
+		if (reduceMotion) {
+			i = ((i - 1 + d + n) % n) + 1;
+			set(false);
+			syncVideos();
+			rewind(i);
+			showFilm(true);
+			sl.dispatchEvent(new Event("slidechange", { bubbles: true }));
+			return;
+		}
+		if (busy) return;
+		busy = true;
+		// "Film anschauen" nur ausblenden, wenn das kommende Bild keinen Film
+		// hat (Kopien zählen wie ihr Original) — sonst blinkt die Leiste
+		const next = slides.children[i + d];
+		const nextFilm = next && (next.hasAttribute("data-film") || next.cloneOf?.hasAttribute("data-film"));
+		if (!nextFilm) showFilm(false);
+		else if (film) film.figure = next.cloneOf || next;
+		// schon beim Losfahren melden, welches Bild kommt (Seitenfarbe)
+		if (next) sl.dispatchEvent(new CustomEvent("slidestart", { bubbles: true, detail: next.cloneOf || next }));
+		i += d;
+		set(true);
+		// Rückfall, falls kein transitionend kommt (gedrosselter Tab, oder
+		// ein Wisch hat das Band schon genau ans Ziel gezogen)
+		settleT = setTimeout(settle, 800);
+		// das kommende Video läuft schon beim Hereinschieben
+		syncVideos();
+	};
+	slides.addEventListener("transitionend", (e) => {
+		if (e.target === slides) settle();
+	});
+	sl.querySelector(".prev").addEventListener("click", () => go(-1));
+	sl.querySelector(".next").addEventListener("click", () => go(1));
+	// Wischen (Finger und Trackpad, siehe Projekt-Karussell): das Band
+	// folgt dem Finger und fährt beim Loslassen weiter oder zurück
+	sl.step = go;
+	sl.drag = (dx) => {
+		if (n < 2 || busy || reduceMotion) return false;
+		const w = slides.clientWidth || 1;
+		slides.style.transition = "none";
+		slides.style.transform = `translateX(${-i * w + Math.max(-w, Math.min(w, dx))}px)`;
+		return true;
+	};
+	sl.release = (dx, v) => {
+		if (n < 2 || busy || reduceMotion) return;
+		const w = slides.clientWidth || 1;
+		let d = 0;
+		// ein schneller Wisch reicht, sonst ein gutes Stück der Breite
+		if (Math.abs(v) > 0.3 && Math.abs(dx) > 20) d = v < 0 ? 1 : -1;
+		else if (Math.abs(dx) > w * 0.25) d = dx < 0 ? 1 : -1;
+		if (d) go(d);
+		else set(true);
+	};
+}
+
+// Rand-Unschärfe per WebGL, angelehnt an Daniel Kramers Cover-Foto zu
+// "Bringing It All Back Home": in Vignettenform (etwas eckiger als ein
+// Oval) wird das Bild zum Rand hin weich, kaum merklich verdreht, mit
+// einer leisen Wischspur und einem Hauch Farbsaum; innen bleibt das
+// scharfe Original. Ein gemeinsamer WebGL-Kontext rechnet, jede Figur
+// bekommt eine Leinwand darüber. Läuft nach dem Karussell, damit auch
+// die Klone eine haben; ohne WebGL bleibt der CSS-Weichzeichner
+(() => {
+	const frames = [...document.querySelectorAll(".work-frame")];
+	if (!frames.length) return;
+	// Medien bleiben unsichtbar, bis ihr Effekt gerechnet ist; geht WebGL
+	// nicht, zeigen wir sie sofort (ohne Effekt)
+	const bail = () => frames.forEach((f) => f.classList.add("lens-ready"));
+	const glc = document.createElement("canvas");
+	const gl = glc.getContext("webgl", { antialias: false, premultipliedAlpha: true });
+	if (!gl) return bail();
+	const vs = `
+		attribute vec2 a;
+		varying vec2 v;
+		void main() {
+			v = vec2(a.x * 0.5 + 0.5, 0.5 - a.y * 0.5);
+			gl_Position = vec4(a, 0.0, 1.0);
+		}`;
+	const fs = `
+		precision mediump float;
+		varying vec2 v;
+		uniform sampler2D t;  // scharf
+		uniform sampler2D tb; // auf die Hälfte verkleinert: für die Unschärfe
+		uniform vec2 crop;    // object-fit: cover nachbauen
+		uniform float aspect; // Breite / Höhe der Figur
+		uniform float twist;  // Verdrehung ganz außen (Bogenmaß)
+		uniform float spin;   // Länge der Wischspur entlang der Drehung (Bogenmaß)
+		uniform float smear;  // Zug der Wischspur nach außen (Anteil zur Mitte)
+		uniform float blur;   // Unschärfe-Radius ganz außen (CSS-Pixel)
+		uniform vec2 px;      // ein CSS-Pixel in Figur-Koordinaten
+		uniform float ca;     // Farbsaum: Rot/Blau leicht anders vergrößert
+		uniform float solid;  // 1 = deckt ganz (Videos), 0 = innen durchsichtig
+		vec2 tc(vec2 f) { return 0.5 + (f - 0.5) * crop; }
+		vec2 rot(vec2 P, float th) {
+			float cs = cos(th);
+			float sn = sin(th);
+			return vec2(P.x * cs - P.y * sn, P.x * sn + P.y * cs);
+		}
+		vec2 back(vec2 R) { return 0.5 + vec2(R.x / aspect, R.y); }
+		vec3 rgb(sampler2D s, vec2 g, float c) {
+			vec2 d = g - 0.5;
+			return vec3(
+				texture2D(s, tc(0.5 + d * (1.0 + c))).r,
+				texture2D(s, tc(g)).g,
+				texture2D(s, tc(0.5 + d * (1.0 - c))).b
+			);
+		}
+		void main() {
+			vec2 p = v - 0.5;
+			// Vignettenform, etwas eckiger als ein Oval (Superellipse n = 3):
+			// ~0.91 an den Kantenmitten, ~1.15 in den Ecken
+			vec2 e2 = abs(p) * 2.0;
+			float e = pow(pow(e2.x, 3.0) + pow(e2.y, 3.0), 1.0 / 3.0) / 1.1;
+			float a = max(smoothstep(0.76, 0.8, e), solid);
+			if (a <= 0.0) {
+				gl_FragColor = vec4(0.0);
+				return;
+			}
+			float k = smoothstep(0.8, 1.08, e);
+			float c = ca * k;
+			// in Höhen-Einheiten drehen, damit die Bögen rund bleiben
+			vec2 P = rot(vec2(p.x * aspect, p.y), twist * k);
+			vec3 col = rgb(t, back(P), c);
+			if (k > 0.0) {
+				vec3 acc = vec3(0.0);
+				float ws = 0.0;
+				float rad = blur * k;
+				for (int i = 0; i < 24; i++) {
+					float fi = float(i);
+					float s = fi / 23.0;
+					float ang = fi * 2.39996;
+					float rr = sqrt((fi + 0.5) / 24.0) * rad;
+					vec2 R = rot(P, spin * k * (s - 0.5)) * (1.0 - smear * k * s);
+					vec2 g = back(R) + vec2(cos(ang), sin(ang)) * rr * px;
+					vec3 x = rgb(tb, g, c);
+					float l = dot(x, vec3(0.299, 0.587, 0.114));
+					float w = 1.0 + 2.0 * l * l * l * l;
+					acc += x * w;
+					ws += w;
+				}
+				col = mix(col, acc / ws, smoothstep(0.0, 0.35, k));
+			}
+			gl_FragColor = vec4(col * a, a);
+		}`;
+	const shader = (type, src) => {
+		const sh = gl.createShader(type);
+		gl.shaderSource(sh, src);
+		gl.compileShader(sh);
+		return gl.getShaderParameter(sh, gl.COMPILE_STATUS) ? sh : null;
+	};
+	const vsh = shader(gl.VERTEX_SHADER, vs);
+	const fsh = shader(gl.FRAGMENT_SHADER, fs);
+	if (!vsh || !fsh) return bail();
+	const prog = gl.createProgram();
+	gl.attachShader(prog, vsh);
+	gl.attachShader(prog, fsh);
+	gl.linkProgram(prog);
+	if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return bail();
+	gl.useProgram(prog);
+	gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+	gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+	const aLoc = gl.getAttribLocation(prog, "a");
+	gl.enableVertexAttribArray(aLoc);
+	gl.vertexAttribPointer(aLoc, 2, gl.FLOAT, false, 0, 0);
+	// Einheit 0: scharfes Bild, Einheit 1: verkleinerte Kopie
+	for (const unit of [gl.TEXTURE0, gl.TEXTURE1]) {
+		gl.activeTexture(unit);
+		gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+	}
+	const small = document.createElement("canvas");
+	const sctx = small.getContext("2d");
+	const u = (n) => gl.getUniformLocation(prog, n);
+	gl.uniform1i(u("t"), 0);
+	const uTb = u("tb");
+	gl.uniform1f(u("twist"), 0.02);
+	gl.uniform1f(u("spin"), 0.006);
+	gl.uniform1f(u("smear"), 0.015);
+	gl.uniform1f(u("blur"), 12);
+	gl.uniform1f(u("ca"), 0.006);
+	const uCrop = u("crop");
+	const uAspect = u("aspect");
+	const uPx = u("px");
+	const uSolid = u("solid");
+
+	// Bilder: Leinwand in CSS-Pixeln, innen durchsichtig über dem scharfen
+	// Original. Videos: Leinwand deckt ganz, in der Auflösung des Videos —
+	// sonst lägen gerechnetes und laufendes Bild einen Frame versetzt
+	// übereinander und doppelten sich
+	// Kopie fürs nahtlose Weiterblättern: fertiges Effektbild des Originals
+	// übernehmen; Bild-Kopien zeigen sich erst, wenn auch ihr Bild da ist
+	const copy = (src, dst) => {
+		const a = src.lensCanvas;
+		const b = dst.lensCanvas;
+		if (!a.width) return;
+		if (b.width !== a.width || b.height !== a.height) {
+			b.width = a.width;
+			b.height = a.height;
+		}
+		const c = b.getContext("2d");
+		c.clearRect(0, 0, b.width, b.height);
+		c.drawImage(a, 0, 0);
+		const img = dst.querySelector("img");
+		if (!img || (img.complete && img.naturalWidth)) dst.classList.add("lens-ready");
+		else img.addEventListener("load", () => dst.classList.add("lens-ready"), { once: true });
+	};
+	// bmp: bei Bildern ein vorab dekodiertes ImageBitmap (schneller
+	// hochgeladen, ohne den Hauptthread mit dem Dekodieren zu blockieren)
+	const render = (frame, bmp) => {
+		if (frame.cloneSrc) return copy(frame.cloneSrc, frame);
+		const m = frame.querySelector("img, video");
+		const mw = bmp ? bmp.width : m.naturalWidth || m.videoWidth;
+		const mh = bmp ? bmp.height : m.naturalHeight || m.videoHeight;
+		if (!mw || !mh || (!bmp && m.tagName === "VIDEO" && m.readyState < 2)) return;
+		const W = frame.clientWidth;
+		const H = frame.clientHeight;
+		if (!W || !H) return;
+		const fa = W / H;
+		const ma = mw / mh;
+		const isVid = m.tagName === "VIDEO";
+		const k = isVid ? Math.min(devicePixelRatio || 1, Math.max(1, ma > fa ? mh / H : mw / W)) : 1;
+		const RW = Math.round(W * k);
+		const RH = Math.round(H * k);
+		const cv = frame.lensCanvas;
+		if (cv.width !== RW || cv.height !== RH) {
+			cv.width = RW;
+			cv.height = RH;
+		}
+		if (glc.width !== RW || glc.height !== RH) {
+			glc.width = RW;
+			glc.height = RH;
+		}
+		gl.viewport(0, 0, RW, RH);
+		gl.uniform1f(uSolid, isVid ? 1 : 0);
+		gl.uniform2f(uCrop, ma > fa ? fa / ma : 1, ma > fa ? 1 : ma / fa);
+		gl.uniform2f(uPx, 1 / W, 1 / H);
+		gl.uniform1f(uAspect, fa);
+		// Videos tasten die Unschärfe direkt im Bild ab (spart pro Frame
+		// das Verkleinern), Bilder einmalig in einer halb so großen Kopie
+		try {
+			gl.activeTexture(gl.TEXTURE0);
+			gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bmp || m);
+			if (isVid) {
+				gl.uniform1i(uTb, 0);
+			} else {
+				const sw = Math.max(1, Math.round(mw / 2));
+				const sh = Math.max(1, Math.round(mh / 2));
+				if (small.width !== sw || small.height !== sh) {
+					small.width = sw;
+					small.height = sh;
+				}
+				sctx.imageSmoothingQuality = "high";
+				sctx.drawImage(bmp || m, 0, 0, sw, sh);
+				gl.activeTexture(gl.TEXTURE1);
+				gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, small);
+				gl.uniform1i(uTb, 1);
+			}
+		} catch {
+			// lässt sich nicht rechnen: wenigstens das Bild zeigen
+			frame.classList.add("lens-ready", "lens-raw");
+			return;
+		}
+		gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+		const c2 = cv.getContext("2d");
+		c2.clearRect(0, 0, RW, RH);
+		c2.drawImage(glc, 0, 0);
+		frame.classList.add("lens-ready");
+		frame.classList.remove("lens-raw");
+		for (const c of frame.lensClones || []) copy(frame, c);
+		if (!frame.lensShown) {
+			frame.lensShown = true;
+			frame.dispatchEvent(new Event("lensrender", { bubbles: true }));
+		}
+	};
+
+	// sofort vorrechnen, sobald etwas da ist: Bilder nach dem Laden und
+	// Dekodieren, Videos ab dem ersten Bild; danach rechnen nur laufende
+	// Videos weiter (es läuft ohnehin nur, was sichtbar ist)
+	for (const f of frames) {
+		const orig = f.closest("figure")?.cloneOf?.querySelector(".work-frame");
+		if (orig) {
+			f.cloneSrc = orig;
+			(orig.lensClones ||= []).push(f);
+		}
+	}
+	for (const f of frames) {
+		const cv = document.createElement("canvas");
+		cv.className = "lens-canvas";
+		cv.setAttribute("aria-hidden", "true");
+		f.appendChild(cv);
+		f.lensCanvas = cv;
+		const m = f.querySelector("img, video");
+		if (!m || f.cloneSrc) continue;
+		if (m.tagName === "IMG") {
+			// Quelle kommt evtl. erst später (Laden nach Vorrang): bei jedem
+			// load dekodieren und rechnen. Nicht img.decode(): das kehrt in
+			// Chrome für unsichtbare Bilder nicht zurück
+			const go = () => {
+				if (!m.naturalWidth) return;
+				if (!window.createImageBitmap) return render(f);
+				createImageBitmap(m)
+					.then((bmp) => {
+						render(f, bmp);
+						bmp.close();
+					})
+					.catch(() => render(f));
+			};
+			m.addEventListener("load", go);
+			if (m.complete) go();
+			continue;
+		}
+		// Bis das Video wirklich läuft, kommt der Effekt aus dem Poster (dem
+		// ersten Bild des Videos). Ein Video, das noch nie lief, liefert in
+		// Safari kein Bild an WebGL (schwarz oder ein fremdes), und unter iOS
+		// startet ein hereinfahrendes Video erst, wenn es steht — so ist der
+		// Effekt beim Hereinfahren schon da, nicht erst danach
+		f.live = 0;
+		const fromPoster = () => {
+			if (f.live) return;
+			if (!m.poster || !window.createImageBitmap) {
+				if (m.readyState >= 2) render(f);
+				return;
+			}
+			const p = new Image();
+			p.decoding = "async";
+			p.src = m.poster;
+			p.onload = () =>
+				createImageBitmap(p)
+					.then((bmp) => {
+						if (!f.live) render(f, bmp);
+						bmp.close();
+					})
+					.catch(() => {});
+		};
+		f.redraw = () => (f.live ? render(f) : fromPoster());
+		m.addEventListener("posterset", fromPoster);
+		// neue Quelle (Hoch-/Querformat): wieder vom Poster, bis sie läuft
+		m.addEventListener("loadstart", () => {
+			f.live = 0;
+			fromPoster();
+		});
+		m.addEventListener("loadeddata", () => {
+			if (!m.poster) render(f);
+		});
+		m.addEventListener("seeked", () => {
+			if (f.live) render(f);
+		});
+		fromPoster();
+		const frameCb = m.requestVideoFrameCallback
+			? (cb) => m.requestVideoFrameCallback(cb)
+			: (cb) => requestAnimationFrame(cb);
+		// erst ab dem zweiten gezeigten Bild aus dem Video rechnen: das
+		// erste kommt in Safari oft noch nicht in WebGL an
+		const tick = () => {
+			if (!m.paused && ++f.live > 1) render(f);
+			frameCb(tick);
+		};
+		frameCb(tick);
+	}
+	let resizeT = 0;
+	addEventListener("resize", () => {
+		clearTimeout(resizeT);
+		resizeT = setTimeout(() => frames.forEach((f) => (f.redraw ? f.redraw() : render(f))), 150);
+	});
+	document.documentElement.classList.add("lensgl");
+})();
+
+// Kinomodus: Film mit Ton auf Schwarz, alles andere blendet aus,
+// der Film skaliert dabei aufs Vollformat
+let cinemaVideo = null;
+let cinemaFrame = null;
+let cinemaFadeRaf = 0;
+const fadeAudioIn = (v, dur = 1400) => {
+	cancelAnimationFrame(cinemaFadeRaf);
+	v.volume = 0;
+	v.muted = false;
+	const t0 = performance.now();
+	const step = (t) => {
+		const k = Math.min(1, (t - t0) / dur);
+		v.volume = k * k; // leise beginnen, weich anschwellen
+		if (k < 1) cinemaFadeRaf = requestAnimationFrame(step);
+	};
+	cinemaFadeRaf = requestAnimationFrame(step);
+};
+// Ganzer Film statt Schleife: Figuren mit data-film-src (z. B. der
+// 10-Minuten-Film von Liebes Tagebuch) spielen im Kino einen eigenen
+// Player; die Schleife pausiert solange. Ohne data-film-src läuft die
+// Schleife selbst mit Ton. Lädt der Film nicht, springt die Schleife ein
+let player = null;
+let cinemaLoop = null;
+const getPlayer = () => {
+	if (!player) {
+		player = document.createElement("video");
+		player.className = "cinema-player";
+		player.playsInline = true;
+		player.preload = "none";
+		document.body.appendChild(player);
+		player.addEventListener("error", () => {
+			if (cinemaVideo !== player || !cinemaLoop) return;
+			player.classList.remove("on");
+			cinemaVideo = cinemaLoop;
+			fadeAudioIn(cinemaVideo);
+			cinemaVideo.play().catch(() => {});
+		});
+		// Ladeanzeige in der Bildmitte, bis der Film läuft (und wieder,
+		// wenn er nachladen muss); angehalten dreht sich nichts
+		const lade = () =>
+			document.body.classList.toggle(
+				"film-laedt",
+				cinemaVideo === player && !player.paused && !player.error && player.readyState < 3
+			);
+		for (const t of ["play", "playing", "waiting", "pause", "canplay", "loadstart", "emptied", "error"]) {
+			player.addEventListener(t, lade);
+		}
+	}
+	return player;
+};
+const closeCinema = () => {
+	if (!cinemaVideo) return;
+	cancelAnimationFrame(cinemaFadeRaf);
+	document.body.classList.remove("cinema", "film-laedt");
+	cinemaFrame.classList.remove("cinema-stage");
+	if (cinemaVideo === player) {
+		player.pause();
+		player.classList.remove("on");
+	} else {
+		cinemaVideo.muted = true;
+		cinemaVideo.volume = 1;
+	}
+	// die Schleife läuft stumm weiter
+	if (cinemaLoop) {
+		cinemaLoop.muted = true;
+		cinemaLoop.volume = 1;
+		cinemaLoop.play().catch(() => {});
+	}
+	cinemaVideo = null;
+	cinemaFrame = null;
+	cinemaLoop = null;
+};
+for (const btn of document.querySelectorAll(".film-btn")) {
+	btn.addEventListener("click", () => {
+		if (!btn.figure) return;
+		// ein offenes Info-Panel schließt mit
+		for (const hero of document.querySelectorAll(".hero.open")) {
+			hero.classList.remove("open");
+			hero.querySelector(".more").setAttribute("aria-expanded", "false");
+		}
+		cinemaFrame = btn.figure.querySelector(".work-frame");
+		cinemaLoop = cinemaFrame.querySelector("video");
+		const src = btn.figure.dataset.filmSrc;
+		if (src) {
+			const p = getPlayer();
+			if (p.getAttribute("src") !== src) p.src = src;
+			if (p.ended) p.currentTime = 0;
+			cinemaLoop.pause();
+			p.classList.add("on");
+			cinemaVideo = p;
+		} else {
+			cinemaVideo = cinemaLoop;
+		}
+		cinemaFrame.classList.add("cinema-stage");
+		document.body.classList.add("cinema");
+		fadeAudioIn(cinemaVideo);
+		cinemaVideo.play().catch(() => {});
+	});
+}
+document.querySelector(".cinema-close") && document.querySelector(".cinema-close").addEventListener("click", closeCinema);
+addEventListener("keydown", (e) => {
+	if (e.key === "Escape") closeCinema();
+});
+
+// Eigene Kinoleiste: pause/play als Wort, rote Linie zum Springen, Zeit
+const cBar = document.querySelector(".cinema-bar");
+if (cBar) {
+	const cPlay = cBar.querySelector(".c-play");
+	const cTrack = cBar.querySelector(".c-track");
+	const cProg = cBar.querySelector(".c-prog");
+	const cTime = cBar.querySelector(".c-time");
+	const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+	cPlay.addEventListener("click", () => {
+		if (!cinemaVideo) return;
+		if (cinemaVideo.paused) {
+			cinemaVideo.play().catch(() => {});
+			cPlay.textContent = "pause";
+		} else {
+			cinemaVideo.pause();
+			cPlay.textContent = "play";
+		}
+	});
+	const seek = (e) => {
+		if (!cinemaVideo || !cinemaVideo.duration) return;
+		const r = cTrack.getBoundingClientRect();
+		cinemaVideo.currentTime = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * cinemaVideo.duration;
+	};
+	cTrack.addEventListener("pointerdown", (e) => {
+		seek(e);
+		const move = (ev) => seek(ev);
+		const up = () => {
+			removeEventListener("pointermove", move);
+			removeEventListener("pointerup", up);
+		};
+		addEventListener("pointermove", move);
+		addEventListener("pointerup", up);
+	});
+	(function cTick() {
+		if (cinemaVideo && cinemaVideo.duration) {
+			cProg.style.width = (cinemaVideo.currentTime / cinemaVideo.duration) * 100 + "%";
+			cTime.textContent = `${fmt(cinemaVideo.currentTime)} / ${fmt(cinemaVideo.duration)}`;
+			cPlay.textContent = cinemaVideo.paused ? "play" : "pause";
+		}
+		requestAnimationFrame(cTick);
+	})();
+	addEventListener("keydown", (e) => {
+		if (e.key === " " && cinemaVideo) {
+			e.preventDefault();
+			cPlay.click();
+		}
+	});
+}
+
+// Design: die Projekte als endloses Karussell. Statt nativ zu scrollen
+// liegen alle Projekte übereinander; Rad, Trackpad, Pfeiltasten und
+// Wischen schieben das nächste herein — nach dem letzten kommt wieder
+// das erste, vom ersten nach oben das letzte. Jedes Projekt behält dabei
+// seinen Zustand (welches Bild gerade steht)
+(() => {
+	const deck = document.querySelector("main.snap");
+	if (!deck || !deck.querySelector(".media-hero")) return;
+	const heroes = [...deck.querySelectorAll(":scope > .hero")];
+	if (heroes.length < 2) return;
+	deck.classList.add("deck");
+	const n = heroes.length;
+	// kurz und mit schnellem Start, damit der Wechsel sofort auf die
+	// Geste antwortet und weich ausläuft
+	const DUR = reduceMotion ? 0 : 750;
+	const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
+	let cur = Math.max(0, heroes.findIndex((h) => "#" + h.id === location.hash));
+	let moving = false;
+
+	const syncAll = () => {
+		for (const sl of deck.querySelectorAll(".slider")) sl.syncVideos?.();
+	};
+	// Laden nach Vorrang: erst das aktuelle Projekt, dann seine beiden
+	// Nachbarn, dann der Rest nach Entfernung. Bilder tragen ihre Quelle
+	// in data-src, Videos warten mit preload="none". Von jedem Projekt
+	// kommen früh die Bilder und die Standbilder der Videos (daraus rechnet
+	// der Effekt); Videodaten lädt nur das Projekt, das gerade zu sehen
+	// ist — sonst zögen die Videos aller Projekte (zig MB) im Hintergrund
+	// die Leitung zu
+	const started = new Map();
+	// fertig heißt: Bild da und Effekt gerechnet (bei Videos aus dem
+	// Standbild). Auf Videodaten wartet die Kette nicht: iOS lädt Videos,
+	// die nicht laufen, gar nicht vor, und alles dahinter stünde still
+	const ready = (el) =>
+		new Promise((res) => {
+			const frame = el.closest(".work-frame");
+			if (!frame || frame.classList.contains("lens-ready")) return res();
+			let mo = null;
+			let t = 0;
+			const done = () => {
+				mo?.disconnect();
+				clearTimeout(t);
+				res();
+			};
+			mo = new MutationObserver(() => {
+				if (frame.classList.contains("lens-ready")) done();
+			});
+			mo.observe(frame, { attributes: true, attributeFilter: ["class"] });
+			t = setTimeout(done, 10000);
+			el.addEventListener("error", done, { once: true });
+		});
+	const loadHero = (h) => {
+		if (started.has(h)) return started.get(h);
+		// das gerade sichtbare Bild und seine beiden Nachbarn (die nach einem
+		// Pfeildruck hereinkommen) zuerst und mit hoher Priorität, der Rest danach
+		const active = h.querySelector(".slider")?.activeFigure?.();
+		const near = [active, active?.previousElementSibling, active?.nextElementSibling].filter(Boolean);
+		const isNear = (el) => near.some((f) => f.contains(el));
+		const media = [...h.querySelectorAll(".work-frame img, .work-frame video")].sort(
+			(a, b) => (isNear(b) ? 1 : 0) - (isNear(a) ? 1 : 0)
+		);
+		const wait = [];
+		for (const el of media) {
+			// Kopien fürs nahtlose Weiterblättern: Bilder kommen aus dem Cache,
+			// Videos zeigen nur das Effektbild ihres Originals
+			const clone = !!el.closest("[data-clone]");
+			if (el.tagName === "IMG") {
+				el.fetchPriority = isNear(el) ? "high" : "low";
+				if (el.dataset.src && !el.getAttribute("src")) el.src = el.dataset.src;
+			} else if (el.dataset.poster && !el.getAttribute("poster")) {
+				// Standbild des ersten Videobilds: daraus rechnet der Effekt vorab
+				el.poster = el.dataset.poster;
+				el.dispatchEvent(new Event("posterset"));
+			}
+			if (!clone) wait.push(el);
+		}
+		const p = Promise.all(wait.map(ready));
+		started.set(h, p);
+		return p;
+	};
+	// Videos des sichtbaren (oder gerade hereinfahrenden) Projekts laden
+	// vor, damit das nächste Bild im Slider gleich läuft — zuerst das
+	// sichtbare Video, die übrigen erst, wenn es durchlaufen kann
+	const warm = (v) => {
+		if (v.preload === "auto") return;
+		v.preload = "auto";
+		if (v.paused && v.readyState === 0 && v.networkState !== v.NETWORK_LOADING) v.load();
+	};
+	const warmVideos = (h) => {
+		const vids = [...h.querySelectorAll(".work-frame video")].filter((v) => !v.closest("[data-clone]"));
+		const first = h.querySelector(".slider")?.activeFigure?.()?.querySelector("video");
+		const rest = () => vids.forEach(warm);
+		if (!first || first.closest("[data-clone]")) return rest();
+		warm(first);
+		if (first.readyState >= 4) return rest();
+		const t = setTimeout(rest, 3000);
+		first.addEventListener(
+			"canplaythrough",
+			() => {
+				clearTimeout(t);
+				rest();
+			},
+			{ once: true }
+		);
+	};
+	// Reihenfolge beim Laden: zuerst Schrift (vorgeladen) und das sichtbare
+	// Standbild (Bild oder Poster), erst dann Videodaten — sonst zieht das
+	// Video sofort die ganze Leitung zu, und Schrift und Standbild kommen
+	// erst nach Sekunden (in Firefox gemessen: gut 3 s nichts). Dann
+	// bekommt das sichtbare Video einen Vorsprung, danach die Standbilder
+	// der Nachbarn und des Rests, zuletzt lädt das erste Video der beiden
+	// Nachbarprojekte vor, damit dort nicht lange das Standbild steht
+	const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+	const stillOf = (h) => h.querySelector(".slider")?.activeFigure?.()?.querySelector("img, video");
+	let hold = true;
+	deck.classList.add("hold");
+	const release = () => {
+		if (!hold) return;
+		hold = false;
+		deck.classList.remove("hold");
+		warmVideos(heroes[cur]);
+		syncAll();
+	};
+	// das sichtbare Video kann loslaufen (oder es ist gar keins)
+	const canPlay = (h) =>
+		new Promise((res) => {
+			const v = stillOf(h);
+			if (!v || v.tagName !== "VIDEO" || v.readyState >= 3) return res();
+			v.addEventListener("canplay", res, { once: true });
+			v.addEventListener("error", res, { once: true });
+		});
+	const warmFirst = (h) => {
+		const v = stillOf(h);
+		if (v?.tagName === "VIDEO" && !v.closest("[data-clone]")) warm(v);
+	};
+	let order = 0;
+	const prioritize = async () => {
+		const run = ++order;
+		const seq = [];
+		for (let d = 0; seq.length < n; d++) {
+			for (const s of d ? [d, -d] : [0]) {
+				const k = (((cur + s) % n) + n) % n;
+				if (!seq.includes(k)) seq.push(k);
+			}
+		}
+		const h0 = heroes[seq[0]];
+		const all0 = loadHero(h0);
+		const still = stillOf(h0);
+		if (still) await Promise.race([ready(still), wait(4000)]);
+		if (run !== order) return;
+		release();
+		await Promise.race([Promise.all([all0, canPlay(h0)]), wait(5000)]);
+		if (run !== order) return;
+		await Promise.all(seq.slice(1, 3).map((k) => loadHero(heroes[k])));
+		for (const k of seq.slice(3)) {
+			if (run !== order) return;
+			await loadHero(heroes[k]);
+		}
+		if (run !== order || navigator.connection?.saveData) return;
+		for (const k of seq.slice(1, 3)) warmFirst(heroes[k]);
+	};
+
+	// Safari färbt Status- und Adressleiste (bis iOS 18 per theme-color,
+	// ab Safari 26 nach dem Seitenhintergrund): wir nehmen die Farbe vom
+	// oberen Rand des gerade sichtbaren Bildes, damit die Leisten
+	// nahtlos ins Bild übergehen. Die Farbe wechselt weich, schon während
+	// das neue Bild hereinfährt; im Kino wird sie schwarz
+	const themeMeta = document.querySelector('meta[name="theme-color"]');
+	const edgeColor = (fig) => {
+		const cv = fig?.querySelector(".lens-canvas");
+		if (!cv?.width) return null;
+		try {
+			const d = cv.getContext("2d").getImageData(0, 0, cv.width, Math.max(1, Math.round(cv.height * 0.03))).data;
+			let r = 0;
+			let g = 0;
+			let b = 0;
+			let k = 0;
+			for (let i = 0; i < d.length; i += 16) {
+				if (d[i + 3] < 128) continue;
+				r += d[i];
+				g += d[i + 1];
+				b += d[i + 2];
+				k++;
+			}
+			return k ? [r, g, b].map((v) => Math.round(v / k)) : null;
+		} catch {
+			return null;
+		}
+	};
+	// theme-color lässt sich nicht per CSS überblenden: Bild für Bild,
+	// im selben Takt wie der Wechsel (Hintergrund: CSS-Übergang)
+	let metaRgb = null;
+	let metaRaf = 0;
+	const fadeMeta = (rgb) => {
+		if (!themeMeta) return;
+		cancelAnimationFrame(metaRaf);
+		const from = metaRgb || rgb;
+		const t0 = performance.now();
+		const step = (now) => {
+			const k = DUR ? Math.min(1, (now - t0) / DUR) : 1;
+			const e = 1 - Math.pow(1 - k, 5);
+			metaRgb = from.map((v, j) => v + (rgb[j] - v) * e);
+			themeMeta.content = `rgb(${metaRgb.map(Math.round).join(", ")})`;
+			if (k < 1) metaRaf = requestAnimationFrame(step);
+		};
+		metaRaf = requestAnimationFrame(step);
+	};
+	let shown = "";
+	const tint = (fig = heroes[cur].querySelector(".slider")?.activeFigure?.()) => {
+		const rgb = document.body.classList.contains("cinema") ? [0, 0, 0] : edgeColor(fig);
+		if (!rgb) return;
+		const c = `rgb(${rgb.join(", ")})`;
+		if (c === shown) return;
+		shown = c;
+		// Safari 26 nimmt statt theme-color den Seitenhintergrund
+		document.documentElement.style.backgroundColor = c;
+		document.body.style.backgroundColor = c;
+		fadeMeta(rgb);
+	};
+	deck.addEventListener("slidestart", (e) => {
+		if (heroes[cur].contains(e.target)) tint(e.detail);
+	});
+	deck.addEventListener("slidechange", (e) => {
+		if (heroes[cur].contains(e.target)) tint();
+	});
+	deck.addEventListener("lensrender", (e) => {
+		const fig = heroes[cur].querySelector(".slider")?.activeFigure?.();
+		if (fig?.contains(e.target)) tint();
+	});
+	let inCinema = document.body.classList.contains("cinema");
+	new MutationObserver(() => {
+		const c = document.body.classList.contains("cinema");
+		if (c === inCinema) return;
+		inCinema = c;
+		tint();
+	}).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+
+	const mark = () => {
+		heroes.forEach((h, k) => {
+			h.classList.toggle("is-current", k === cur);
+			h.inert = k !== cur;
+			if (k !== cur) h.querySelector(".slider")?.rewind?.();
+		});
+		if (!hold) warmVideos(heroes[cur]);
+		syncAll();
+		prioritize();
+		tint();
+	};
+	mark();
+
+	const closeInfo = (h) => {
+		if (!h.classList.contains("open")) return;
+		h.classList.remove("open");
+		h.querySelector(".more")?.setAttribute("aria-expanded", "false");
+	};
+
+	const go = (dir) => {
+		if (moving || document.body.classList.contains("cinema")) return;
+		const from = heroes[cur];
+		const next = (cur + dir + n) % n;
+		const to = heroes[next];
+		closeInfo(from);
+		moving = true;
+		const done = () => {
+			cur = next;
+			to.classList.remove("is-moving");
+			mark();
+			for (const a of [...from.getAnimations(), ...to.getAnimations()]) {
+				if (a.id === "deck") a.cancel();
+			}
+			moving = false;
+			if (heroes[cur].id) history.replaceState(null, "", "#" + heroes[cur].id);
+		};
+		to.inert = false;
+		loadHero(to);
+		warmVideos(to);
+		to.classList.add("is-moving");
+		tint(to.querySelector(".slider")?.activeFigure?.());
+		// das kommende Projekt spielt sein Video schon beim Hereinfahren
+		to.querySelector(".slider")?.syncVideos?.();
+		if (!DUR) return done();
+		const opts = { duration: DUR, easing: EASE, fill: "forwards", id: "deck" };
+		from.animate([{ transform: "translateY(0)" }, { transform: `translateY(${-dir * 100}%)` }], opts);
+		const a = to.animate([{ transform: `translateY(${dir * 100}%)` }, { transform: "translateY(0)" }], opts);
+		// Rückfall, falls der Browser das Ende nicht meldet (gedrosselter Tab)
+		let finished = false;
+		const finish = () => {
+			if (finished) return;
+			finished = true;
+			done();
+		};
+		a.onfinish = finish;
+		setTimeout(finish, DUR + 150);
+	};
+
+	// Anker (#projekt) springen direkt zum Projekt; der Container selbst
+	// darf nie scrollen, sonst rutscht das aktuelle Projekt aus dem Bild
+	deck.addEventListener("scroll", () => {
+		deck.scrollTop = 0;
+	});
+	addEventListener("hashchange", () => {
+		const k = heroes.findIndex((h) => "#" + h.id === location.hash);
+		deck.scrollTop = 0;
+		if (k < 0 || k === cur || moving) return;
+		closeInfo(heroes[cur]);
+		cur = k;
+		mark();
+	});
+
+	// Rad und Trackpad: eine Geste = ein Projekt. Der Trackpad-Schwung
+	// danach wird geschluckt; eine neue Geste erkennt man daran, dass das
+	// Rad kurz ruht oder die Ausschläge wieder deutlich größer werden
+	let acc = 0;
+	let blocked = false;
+	let quietT = 0;
+	let last = 0;
+	// seitwärts dasselbe für die Bilder im Projekt
+	let accX = 0;
+	let blockedX = false;
+	let quietX = 0;
+	let lastX = 0;
+	const sideways = (e) => {
+		e.preventDefault();
+		const d = Math.abs(e.deltaX);
+		clearTimeout(quietX);
+		quietX = setTimeout(() => {
+			blockedX = false;
+			accX = 0;
+		}, 120);
+		if (blockedX && d > lastX * 1.6 + 4) {
+			blockedX = false;
+			accX = 0;
+		}
+		lastX = d;
+		if (blockedX || moving || document.body.classList.contains("cinema")) return;
+		accX += e.deltaX;
+		if (Math.abs(accX) > 30) {
+			blockedX = true;
+			heroes[cur].querySelector(".slider")?.step?.(accX > 0 ? 1 : -1);
+			accX = 0;
+		}
+	};
+	addEventListener(
+		"wheel",
+		(e) => {
+			if (e.ctrlKey || e.target.closest?.(".infobox")) return;
+			if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return sideways(e);
+			e.preventDefault();
+			const d = Math.abs(e.deltaY);
+			clearTimeout(quietT);
+			quietT = setTimeout(() => {
+				blocked = false;
+				acc = 0;
+			}, 120);
+			if (blocked && !moving && d > last * 1.6 + 4) {
+				blocked = false;
+				acc = 0;
+			}
+			last = d;
+			if (moving || blocked) return;
+			acc += e.deltaY;
+			if (Math.abs(acc) > 24) {
+				blocked = true;
+				go(acc > 0 ? 1 : -1);
+				acc = 0;
+			}
+		},
+		{ passive: false }
+	);
+
+	addEventListener("keydown", (e) => {
+		if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+		if (document.body.classList.contains("cinema") || heroes[cur].classList.contains("open")) return;
+		if (e.target.closest?.("input, textarea, select, [contenteditable]")) return;
+		const space = e.key === " " && !e.target.closest?.("button, a");
+		if (e.key === "ArrowDown" || e.key === "PageDown" || (space && !e.shiftKey)) {
+			e.preventDefault();
+			go(1);
+		} else if (e.key === "ArrowUp" || e.key === "PageUp" || (space && e.shiftKey)) {
+			e.preventDefault();
+			go(-1);
+		}
+	});
+
+	// Wischen: hoch/runter wechselt das Projekt, seitwärts das Bild — das
+	// folgt dabei dem Finger. Die Richtung entscheidet der erste Zentimeter
+	let touch = null;
+	deck.addEventListener(
+		"touchstart",
+		(e) => {
+			touch = null;
+			if (e.touches.length > 1 || e.target.closest(".infobox")) return;
+			const p = e.touches[0];
+			touch = { x: p.clientX, y: p.clientY, axis: null, sl: null, lx: p.clientX, lt: e.timeStamp, v: 0 };
+		},
+		{ passive: true }
+	);
+	// nirgends scrollen lassen (unter iOS ist die Seite höher als der
+	// sichtbare Bereich, damit das Bild unter beide Leisten reicht)
+	document.addEventListener(
+		"touchmove",
+		(e) => {
+			if (!e.target.closest?.(".infobox")) e.preventDefault();
+			if (!touch) return;
+			const p = e.touches[0];
+			const dx = p.clientX - touch.x;
+			const dy = p.clientY - touch.y;
+			if (!touch.axis && Math.hypot(dx, dy) > 10) {
+				touch.axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+				if (touch.axis === "x") {
+					const sl = heroes[cur].querySelector(".slider");
+					const free = !moving && !document.body.classList.contains("cinema");
+					if (free && sl?.drag?.(0)) touch.sl = sl;
+					else touch.axis = "none";
+				}
+			}
+			if (touch.axis !== "x") return;
+			const dt = e.timeStamp - touch.lt;
+			if (dt > 0) touch.v = 0.7 * ((p.clientX - touch.lx) / dt) + 0.3 * touch.v;
+			touch.lx = p.clientX;
+			touch.lt = e.timeStamp;
+			touch.sl.drag(dx);
+		},
+		{ passive: false }
+	);
+	deck.addEventListener("touchend", (e) => {
+		const t = touch;
+		touch = null;
+		if (!t) return;
+		const p = e.changedTouches[0];
+		const dx = p.clientX - t.x;
+		const dy = p.clientY - t.y;
+		// kurz vor dem Loslassen stillgehalten: kein Schwung mehr
+		const v = e.timeStamp - t.lt > 80 ? 0 : t.v;
+		if (t.axis === "x") t.sl.release(dx, v);
+		else if (t.axis === "y" && Math.abs(dy) > 50) go(dy < 0 ? 1 : -1);
+	});
+	deck.addEventListener("touchcancel", () => {
+		if (touch?.axis === "x") touch.sl.release(0, 0);
+		touch = null;
+	});
+
+	// iPhone-Safari 26 beginnt die Seite unter der Statusleiste und meldet
+	// dort keine Safe-Area (0). Damit Bilder und Videos trotzdem bis ganz
+	// nach oben reichen, steht die Seite um genau die Statusleiste
+	// gescrollt, und das Karussell ist so hoch wie der ganze Bildschirm
+	// (styles.css, html.bars). Wie hoch die Statusleiste ist, verrät
+	// Safari nicht: das kommt aus der Bildschirmgröße des iPhones
+	const ua = navigator.userAgent;
+	if (/iPhone/.test(ua) && /Safari\//.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS|GSA\//.test(ua) && !navigator.standalone) {
+		const root = document.documentElement;
+		const STATUS = {
+			"375x667": 20,
+			"375x812": 50,
+			"390x844": 47,
+			"393x852": 59,
+			"402x874": 62,
+			"414x896": 48,
+			"428x926": 47,
+			"430x932": 59,
+			"440x956": 62,
+		};
+		const probe = document.createElement("div");
+		probe.style.cssText =
+			"position:absolute;top:0;left:0;width:1px;height:100lvh;padding-top:env(safe-area-inset-top);visibility:hidden;pointer-events:none";
+		document.body.appendChild(probe);
+		let sb = 0;
+		const pin = () => {
+			if (Math.abs(scrollY - sb) > 0.5) scrollTo(0, sb);
+		};
+		const fit = () => {
+			const w = Math.min(screen.width, screen.height);
+			const h = Math.max(screen.width, screen.height);
+			const upright = innerHeight > innerWidth;
+			root.classList.toggle("bars", upright);
+			sb = 0;
+			if (upright) {
+				const env = parseFloat(getComputedStyle(probe).paddingTop) || 0;
+				// meldet Safari die Statusleiste selbst, liegt die Seite schon darunter
+				if (!env) sb = STATUS[`${w}x${h}`] ?? Math.min(70, Math.max(20, Math.round((h - probe.offsetHeight) / 2)));
+				root.style.setProperty("--screen-h", `${h}px`);
+			}
+			root.style.setProperty("--sb", `${sb}px`);
+			pin();
+		};
+		if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+		fit();
+		addEventListener("resize", fit);
+		addEventListener("pageshow", fit);
+		addEventListener("load", pin);
+		addEventListener("scroll", pin, { passive: true });
+		addEventListener("hashchange", () => requestAnimationFrame(pin));
+	}
+})();
