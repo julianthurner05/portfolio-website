@@ -877,16 +877,18 @@ body.cinema .cinema-stage .lens-canvas {
 .work-frame:not(.lens-ready) > .lens-canvas {
 	opacity: 0;
 }
-/* Pfeile aus Haarlinien wie das Kreuz im Infofeld: ein Schaft und eine
-   Spitze aus zwei Strichen (die Ecke eines gedrehten Quadrats). Beim
+/* Pfeile aus Haarlinien wie das Kreuz im Infofeld. Schaft und Spitze
+   sind eine einzige Zeichnung (SVG als Maske, gefärbt mit der
+   Schriftfarbe): so sitzt der Strich in jedem Browser genau mittig zur
+   Spitze — zwei getrennt gezeichnete Teile runden verschieden auf ganze
+   Bildpunkte. Maße in ganzen px, damit die Linie scharf bleibt. Beim
    Hover rücken sie ein Stück in ihre Richtung */
 .slide-nav {
 	position: absolute;
-	top: 50%;
-	translate: 0 -50%;
+	top: calc(50% - 27px);
 	z-index: 2;
-	width: 3.4rem;
-	height: 3.4rem;
+	width: 54px;
+	height: 54px;
 	padding: 0;
 	border: 0;
 	background: none;
@@ -895,36 +897,19 @@ body.cinema .cinema-stage .lens-canvas {
 	/* ganz weicher Schatten, damit Weiß auch auf weißen Seiten steht */
 	filter: drop-shadow(0 0 5px rgba(0, 0, 0, 0.4));
 }
-.slide-nav::before,
-.slide-nav::after {
+.slide-nav::before {
 	content: "";
 	position: absolute;
-	left: 50%;
-	top: 50%;
-	box-sizing: border-box;
-}
-.slide-nav::before {
-	width: 1.6rem;
-	height: 1px;
-	margin: -0.5px 0 0 -0.8rem;
+	left: 14px;
+	top: 19px;
+	width: 26px;
+	height: 15px;
 	background: currentColor;
+	-webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='15' viewBox='0 0 26 15'%3E%3Cpath d='M0 7.5H25M18 .5l7 7-7 7' fill='none' stroke='%23000'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='15' viewBox='0 0 26 15'%3E%3Cpath d='M0 7.5H25M18 .5l7 7-7 7' fill='none' stroke='%23000'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
 }
-/* die Spitze sitzt genau am Ende des Schafts: halbe Schaftlänge minus
-   halbe Diagonale des Quadrats */
-.slide-nav::after {
-	width: 0.7rem;
-	height: 0.7rem;
-	margin: -0.35rem 0 0 -0.35rem;
-	border-top: 1px solid currentColor;
-	border-right: 1px solid currentColor;
-}
-.slide-nav.next::after {
-	translate: calc(0.8rem - 0.35rem * 1.4142) 0;
-	rotate: 45deg;
-}
-.slide-nav.prev::after {
-	translate: calc(0.35rem * 1.4142 - 0.8rem) 0;
-	rotate: -135deg;
+.slide-nav.prev::before {
+	scale: -1 1;
 }
 .slide-nav.prev {
 	left: var(--pad);
@@ -934,10 +919,10 @@ body.cinema .cinema-stage .lens-canvas {
 }
 @media (hover: hover) {
 	.slide-nav.prev:hover {
-		translate: -0.3rem -50%;
+		translate: -5px 0;
 	}
 	.slide-nav.next:hover {
-		translate: 0.3rem -50%;
+		translate: 5px 0;
 	}
 }
 
