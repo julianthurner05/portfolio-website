@@ -1026,10 +1026,7 @@ body.cinema.film-laedt::after {
 	transition: opacity 0.5s ease, translate 0.7s cubic-bezier(0.55, 0, 0.15, 1);
 }
 .lader-prozent {
-	font-size: 0.3em;
-	letter-spacing: 0;
-	vertical-align: top;
-	margin-left: 0.12em;
+	margin-left: 0.04em;
 }
 /* fertig: die Zahl sinkt weg, während sich das Bild beruhigt */
 .lader.ruhig .lader-zahl {

@@ -1811,11 +1811,11 @@ if (cBar) {
 				vec2 e2 = abs(v - 0.5) * 2.0;
 				float e = pow(pow(e2.x, 3.0) + pow(e2.y, 3.0), 1.0 / 3.0) / 1.1;
 				float k = mix(smoothstep(0.8, 1.08, e), 0.3 + 0.7 * smoothstep(0.0, 1.0, e), amt);
-				float twist = mix(0.02, 0.6 + 0.35 * sin(zeit * 0.9), amt);
-				float spin = mix(0.006, 0.7, amt);
-				float smear = mix(0.015, 0.3, amt);
-				float blur = mix(12.0, 64.0, amt);
-				float c = mix(0.006, 0.045, amt) * k;
+				float twist = mix(0.02, 0.32 + 0.16 * sin(zeit * 0.9), amt);
+				float spin = mix(0.006, 0.38, amt);
+				float smear = mix(0.015, 0.22, amt);
+				float blur = mix(12.0, 84.0, amt);
+				float c = mix(0.006, 0.065, amt) * k;
 				vec2 P = rot(vec2(p.x * aspect, p.y), twist * k);
 				vec3 col = rgb(back(P), c);
 				if (k > 0.0) {
