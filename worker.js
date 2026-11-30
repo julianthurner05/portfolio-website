@@ -37,11 +37,54 @@ export default {
 			}
 			return new Response("so nicht", { status: 405 });
 		}
+		if (env.NUR_DESIGN === "1") {
+			const antwort = await nurDesign(request, env, url);
+			if (antwort) return antwort;
+		}
 		if (url.pathname.startsWith("/media/")) return serveMedia(request, env, url);
 		if (url.pathname.startsWith("/film/")) return serveFilm(request, env, url);
 		return env.ASSETS.fetch(request);
 	},
 };
+
+// Live gibt es vorerst nur den Design-Bereich (NUR_DESIGN, wrangler.jsonc;
+// die Vorschau und lokal bleibt die ganze Seite): "/" ist die Design-Seite
+// ohne Menüleiste, jede andere Seite führt dorthin. Durch kommen nur die
+// Dateien, die diese Seite braucht, und das Schreibprogramm
+const DURCH = [
+	/^\/(media|film|fonts)\//,
+	/^\/(styles\.css|script\.js|favicon\.(svg|png)|apple-touch-icon\.png)$/,
+	/^\/(schreiben|favicon-schreiben\.(svg|png)|apple-touch-schreiben\.png)$/,
+];
+async function nurDesign(request, env, url) {
+	const p = url.pathname;
+	if (p === "/" || p === "/index.html") return designSeite(request, env, url);
+	if (DURCH.some((r) => r.test(p))) return null;
+	// Seiten (ohne Dateiendung oder .html) führen auf die Startseite,
+	// alles andere (z. B. die Musik unter /audio) gibt es hier nicht
+	if (!/\.[a-z0-9]+$/i.test(p) || p.endsWith(".html")) return Response.redirect(new URL("/", url), 302);
+	return new Response("nicht da", { status: 404 });
+}
+async function designSeite(request, env, url) {
+	if (request.method !== "GET" && request.method !== "HEAD") {
+		return new Response("so nicht", { status: 405, headers: { allow: "GET, HEAD" } });
+	}
+	const res = await env.ASSETS.fetch(new Request(new URL("/design", url)));
+	if (!res.ok || !res.body) return res;
+	const headers = new Headers(res.headers);
+	// umgeschrieben passen Länge und ETag der Datei nicht mehr
+	headers.delete("content-length");
+	headers.delete("etag");
+	if (request.method === "HEAD") {
+		res.body.cancel();
+		return new Response(null, { status: res.status, headers });
+	}
+	return new HTMLRewriter()
+		.on("html", { element: (el) => el.setAttribute("class", "solo") })
+		.on("header.topbar", { element: (el) => el.remove() })
+		.on("title", { element: (el) => el.setInnerContent("Julian Thurner") })
+		.transform(new Response(res.body, { status: res.status, headers }));
+}
 
 // Medien mit Byte-Ranges: der Asset-Server liefert auf "Range" immer die
 // ganze Datei (200); Safari braucht aber 206 mit Content-Range, sonst

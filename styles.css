@@ -828,6 +828,12 @@ body.cinema .work-frame.cinema-stage video {
 		linear-gradient(to top, rgba(0, 0, 0, 0.36), rgba(0, 0, 0, 0) calc(clamp(9rem, 30svh, 17rem) + var(--below, 0px)));
 	transition: opacity 0.8s ease;
 }
+/* live nur der Design-Bereich (worker.js setzt .solo): ohne Menüleiste
+   braucht es oben keinen Schatten — der obere Bildrand geht so auch
+   ungetrübt in die eingefärbten Safari-Leisten über */
+.solo .slider::before {
+	background: linear-gradient(to top, rgba(0, 0, 0, 0.36), rgba(0, 0, 0, 0) calc(clamp(9rem, 30svh, 17rem) + var(--below, 0px)));
+}
 body.cinema .slider::before,
 body.cinema .slider::after {
 	opacity: 0;
@@ -871,25 +877,107 @@ body.cinema .cinema-stage .lens-canvas {
 .work-frame:not(.lens-ready) > .lens-canvas {
 	opacity: 0;
 }
+/* Pfeile aus Haarlinien wie das Kreuz im Infofeld: ein Schaft und eine
+   Spitze aus zwei Strichen (die Ecke eines gedrehten Quadrats). Beim
+   Hover rücken sie ein Stück in ihre Richtung */
 .slide-nav {
 	position: absolute;
 	top: 50%;
 	translate: 0 -50%;
 	z-index: 2;
+	width: 3.4rem;
+	height: 3.4rem;
+	padding: 0;
 	border: 0;
 	background: none;
 	color: #fff;
+	font-size: 0;
 	/* ganz weicher Schatten, damit Weiß auch auf weißen Seiten steht */
-	text-shadow: 0 0 14px rgba(0, 0, 0, 0.35);
-	font: inherit;
-	font-size: 1.8rem;
-	padding: 0.8rem;
+	filter: drop-shadow(0 0 5px rgba(0, 0, 0, 0.4));
+}
+.slide-nav::before,
+.slide-nav::after {
+	content: "";
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	box-sizing: border-box;
+}
+.slide-nav::before {
+	width: 1.6rem;
+	height: 1px;
+	margin: -0.5px 0 0 -0.8rem;
+	background: currentColor;
+}
+/* die Spitze sitzt genau am Ende des Schafts: halbe Schaftlänge minus
+   halbe Diagonale des Quadrats */
+.slide-nav::after {
+	width: 0.7rem;
+	height: 0.7rem;
+	margin: -0.35rem 0 0 -0.35rem;
+	border-top: 1px solid currentColor;
+	border-right: 1px solid currentColor;
+}
+.slide-nav.next::after {
+	translate: calc(0.8rem - 0.35rem * 1.4142) 0;
+	rotate: 45deg;
+}
+.slide-nav.prev::after {
+	translate: calc(0.35rem * 1.4142 - 0.8rem) 0;
+	rotate: -135deg;
 }
 .slide-nav.prev {
 	left: var(--pad);
 }
 .slide-nav.next {
 	right: var(--pad);
+}
+@media (hover: hover) {
+	.slide-nav.prev:hover {
+		translate: -0.3rem -50%;
+	}
+	.slide-nav.next:hover {
+		translate: 0.3rem -50%;
+	}
+}
+
+/* Ladeanzeige: solange das sichtbare Video noch nicht läuft (beim
+   ersten Laden, oder wenn es unterwegs nachladen muss), dreht sich in
+   der Mitte ein feiner Ring (script.js setzt .laedt, im Kino für den
+   ganzen Film .film-laedt). Er kommt erst nach einem Moment, damit
+   kurze Wartezeiten nichts zeigen */
+.work-frame:has(> video)::after,
+body:has(.cinema-bar)::after {
+	content: "";
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	width: 1.6rem;
+	height: 1.6rem;
+	margin: -0.8rem 0 0 -0.8rem;
+	box-sizing: border-box;
+	border: 1px solid rgba(255, 255, 255, 0.28);
+	border-top-color: #fff;
+	border-radius: 50%;
+	filter: drop-shadow(0 0 3px rgba(0, 0, 0, 0.35));
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 0.4s ease;
+}
+body:has(.cinema-bar)::after {
+	position: fixed;
+	z-index: 36;
+}
+.work-frame.laedt::after,
+body.cinema.film-laedt::after {
+	opacity: 1;
+	transition-delay: 0.8s;
+	animation: drehen 0.9s linear infinite;
+}
+@keyframes drehen {
+	to {
+		rotate: 360deg;
+	}
 }
 .media-hero h1,
 .media-hero .more {
@@ -1111,9 +1199,11 @@ body:has(.media-hero) .topbar {
 	transition: background 0.8s ease;
 }
 .media-hero h1,
-.media-hero .more,
-.slide-nav {
+.media-hero .more {
 	transition: opacity 0.6s ease;
+}
+.slide-nav {
+	transition: opacity 0.6s ease, translate 0.3s ease;
 }
 .media-hero .more,
 .film-btn {

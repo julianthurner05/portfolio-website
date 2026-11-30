@@ -8,9 +8,15 @@
 	"assets": {
 		"directory": ".",
 		"binding": "ASSETS",
-		// Medien laufen durch den Worker: der Asset-Server kann keine
-		// Byte-Ranges (206), ohne die spielt iOS-Safari keine Videos
-		"run_worker_first": ["/media/*"]
+		// Alles läuft zuerst durch den Worker: Medien, weil der Asset-Server
+		// keine Byte-Ranges (206) kann, ohne die iOS-Safari keine Videos
+		// spielt; Seiten, weil live vorerst nur der Design-Bereich zu sehen ist
+		"run_worker_first": true
+	},
+	// Live (julianthurner.com) vorerst nur der Design-Bereich, ohne
+	// Menüleiste (worker.js, nurDesign). Für die ganze Seite auf "0"
+	"vars": {
+		"NUR_DESIGN": "1"
 	},
 	// Gemeinsamer Speicher für die Texte des Schreibprogramms
 	"kv_namespaces": [
@@ -29,6 +35,10 @@
 	// sich den Speicher mit der Live-Seite. SCHREIBEN bewusst nicht, sonst
 	// schriebe die Vorschau in die Live-Texte
 	"previews": {
+		// die Vorschau zeigt immer die ganze Seite
+		"vars": {
+			"NUR_DESIGN": "0"
+		},
 		"kv_namespaces": [
 			{
 				"binding": "FILME",

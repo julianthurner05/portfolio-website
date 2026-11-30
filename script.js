@@ -511,14 +511,37 @@ for (const sl of document.querySelectorAll(".slider")) {
 	showFilm(true);
 	// im Projekt-Karussell läuft nur das Video des sichtbaren Projekts
 	const hero = sl.closest(".hero");
+	const sichtbar = () =>
+		!hero ||
+		!hero.parentElement.classList.contains("deck") ||
+		hero.classList.contains("is-current") ||
+		hero.classList.contains("is-moving");
+	// beim ersten Laden wartet das Video, bis sein Standbild steht
+	const wartet = () => !!hero?.parentElement.classList.contains("hold");
+	// Ladeanzeige (.laedt, styles.css): am sichtbaren Video, solange es
+	// noch wartet oder abspielen soll, aber noch nicht genug Daten hat.
+	// Lässt der Browser es nicht spielen (z. B. iOS-Stromsparmodus), bleibt
+	// es pausiert, und es dreht sich nichts
+	const lade = () => {
+		const an = sichtbar();
+		const halt = wartet();
+		[...slides.children].forEach((f, k) => {
+			const v = f.querySelector("video");
+			if (!v) return;
+			const soll = an && k === i && !f.hasAttribute("data-clone");
+			const laedt = soll && !v.error && (halt || (!v.paused && v.readyState < 3));
+			f.querySelector(".work-frame")?.classList.toggle("laedt", laedt);
+		});
+	};
+	for (const f of real) {
+		const v = f.querySelector("video");
+		if (!v) continue;
+		for (const t of ["play", "playing", "waiting", "pause", "canplay", "loadstart", "emptied", "error"]) {
+			v.addEventListener(t, lade);
+		}
+	}
 	const syncVideos = () => {
-		const live =
-			(!hero ||
-				!hero.parentElement.classList.contains("deck") ||
-				hero.classList.contains("is-current") ||
-				hero.classList.contains("is-moving")) &&
-			// beim ersten Laden wartet das Video, bis sein Standbild steht
-			!hero?.parentElement.classList.contains("hold");
+		const live = sichtbar() && !wartet();
 		[...slides.children].forEach((f, k) => {
 			const v = f.querySelector("video");
 			if (v) {
@@ -526,6 +549,7 @@ for (const sl of document.querySelectorAll(".slider")) {
 				else v.pause();
 			}
 		});
+		lade();
 	};
 	sl.syncVideos = syncVideos;
 	sl.activeFigure = () => slides.children[i];
@@ -973,13 +997,23 @@ const getPlayer = () => {
 			fadeAudioIn(cinemaVideo);
 			cinemaVideo.play().catch(() => {});
 		});
+		// Ladeanzeige in der Bildmitte, bis der Film läuft (und wieder,
+		// wenn er nachladen muss); angehalten dreht sich nichts
+		const lade = () =>
+			document.body.classList.toggle(
+				"film-laedt",
+				cinemaVideo === player && !player.paused && !player.error && player.readyState < 3
+			);
+		for (const t of ["play", "playing", "waiting", "pause", "canplay", "loadstart", "emptied", "error"]) {
+			player.addEventListener(t, lade);
+		}
 	}
 	return player;
 };
 const closeCinema = () => {
 	if (!cinemaVideo) return;
 	cancelAnimationFrame(cinemaFadeRaf);
-	document.body.classList.remove("cinema");
+	document.body.classList.remove("cinema", "film-laedt");
 	cinemaFrame.classList.remove("cinema-stage");
 	if (cinemaVideo === player) {
 		player.pause();
