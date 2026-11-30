@@ -1738,52 +1738,268 @@ if (cBar) {
 // wirklich fertig ist — das sichtbare Video läuft, und von jedem anderen
 // Projekt sind Standbild und die ersten Sekunden Video da (Vorlauf, siehe
 // Projekt-Karussell). Man sieht nie Standbild und Warten, auch nicht beim
-// Weiterblättern. Der Ring zeichnet diesen Stand. Beim ersten Besuch je
-// Sitzung zeichnet er sich mindestens gut eine Sekunde, damit er nicht nur
-// aufblitzt; nach spätestens 15 s geht es auf jeden Fall auf (dann dreht
-// sich an noch ladenden Videos der kleine Ladering). Ist es einmal
-// aufgegangen, kommt es in dieser Sitzung nicht wieder (Musik und zurück,
-// neu laden): dann liegt alles im Browser-Cache (design.html, Kopf)
+// Weiterblättern. Solange laufen über die ganze Fläche die Standbilder der
+// Videos durch, in einer extremen Fassung des Rand-Effekts (eigener
+// Shader, gleicher Aufbau wie der der Seite, nur überall und viel
+// stärker), und groß zählt der Stand bis 100 %. Ist alles da, beruhigt
+// sich der Effekt auf dem laufenden ersten Video bis zur Stärke der Seite
+// — die darunter genau das zeigt — und das Ladebild blendet aus.
+// Beim ersten Besuch je Sitzung dauert es mindestens 1,5 s, damit es
+// nicht nur aufblitzt; nach spätestens 15 s geht es auf jeden Fall auf
+// (dann dreht sich an noch ladenden Videos der kleine Ladering). Ist es
+// einmal aufgegangen, kommt es in dieser Sitzung nicht wieder (Musik und
+// zurück, neu laden): dann liegt alles im Browser-Cache (design.html, Kopf)
 (() => {
 	const el = document.querySelector(".lader");
 	if (!el) return;
 	if (document.documentElement.classList.contains("geladen")) return el.remove();
+	// das Script übernimmt: keine Notabschaltung per CSS mehr
+	el.style.animation = "none";
 	const deck = document.querySelector("main.deck");
-	const ring = el.querySelector(".lader-ring");
-	const U = 2 * Math.PI * 22;
-	ring.style.strokeDasharray = `${U} ${U}`;
-	ring.style.strokeDashoffset = String(U);
+	const cv = el.querySelector(".lader-bild");
+	const wert = el.querySelector(".lader-wert");
 	let erst = true;
 	try {
 		erst = !sessionStorage.getItem("lader");
 		sessionStorage.setItem("lader", "1");
 	} catch {}
-	const MIN = reduceMotion ? 0 : erst ? 1200 : 400;
+	const MIN = reduceMotion ? 0 : erst ? 1500 : 500;
 	const MAX = 15000;
-	// 0 … 1, 1 = fertig (Projekt-Karussell)
+	const TAKT = 420; // ms je Standbild
+	const RUHE = reduceMotion ? 0 : 1000; // ms, bis sich der Effekt beruhigt hat
+
+	// --- Bild: eigener WebGL-Kontext für die ganze Fläche ---
+	const gl = cv.getContext("webgl", { antialias: false, alpha: false });
+	let prog = null;
+	if (gl) {
+		const vs = `
+			attribute vec2 a;
+			varying vec2 v;
+			void main() {
+				v = vec2(a.x * 0.5 + 0.5, 0.5 - a.y * 0.5);
+				gl_Position = vec4(a, 0.0, 1.0);
+			}`;
+		// wie der Effekt der Seite (siehe oben), mit amt als Regler:
+		// 1 = extrem und über die ganze Fläche, 0 = genau wie auf der Seite
+		const fs = `
+			precision mediump float;
+			varying vec2 v;
+			uniform sampler2D t;
+			uniform vec2 crop;
+			uniform float aspect;
+			uniform vec2 px;
+			uniform float amt;
+			uniform float zoom;
+			uniform float zeit;
+			vec2 tc(vec2 f) { return 0.5 + (f - 0.5) * crop; }
+			vec2 rot(vec2 P, float th) {
+				float cs = cos(th);
+				float sn = sin(th);
+				return vec2(P.x * cs - P.y * sn, P.x * sn + P.y * cs);
+			}
+			vec2 back(vec2 R) { return 0.5 + vec2(R.x / aspect, R.y); }
+			vec3 rgb(vec2 g, float c) {
+				vec2 d = g - 0.5;
+				return vec3(
+					texture2D(t, tc(0.5 + d * (1.0 + c))).r,
+					texture2D(t, tc(g)).g,
+					texture2D(t, tc(0.5 + d * (1.0 - c))).b
+				);
+			}
+			void main() {
+				vec2 p = (v - 0.5) * zoom;
+				vec2 e2 = abs(v - 0.5) * 2.0;
+				float e = pow(pow(e2.x, 3.0) + pow(e2.y, 3.0), 1.0 / 3.0) / 1.1;
+				float k = mix(smoothstep(0.8, 1.08, e), 0.3 + 0.7 * smoothstep(0.0, 1.0, e), amt);
+				float twist = mix(0.02, 0.6 + 0.35 * sin(zeit * 0.9), amt);
+				float spin = mix(0.006, 0.7, amt);
+				float smear = mix(0.015, 0.3, amt);
+				float blur = mix(12.0, 64.0, amt);
+				float c = mix(0.006, 0.045, amt) * k;
+				vec2 P = rot(vec2(p.x * aspect, p.y), twist * k);
+				vec3 col = rgb(back(P), c);
+				if (k > 0.0) {
+					vec3 acc = vec3(0.0);
+					float ws = 0.0;
+					float rad = blur * k;
+					for (int i = 0; i < 24; i++) {
+						float fi = float(i);
+						float s = fi / 23.0;
+						float ang = fi * 2.39996;
+						float rr = sqrt((fi + 0.5) / 24.0) * rad;
+						vec2 R = rot(P, spin * k * (s - 0.5)) * (1.0 - smear * k * s);
+						vec2 g = back(R) + vec2(cos(ang), sin(ang)) * rr * px;
+						vec3 x = rgb(g, c);
+						float l = dot(x, vec3(0.299, 0.587, 0.114));
+						float w = 1.0 + 2.0 * l * l * l * l;
+						acc += x * w;
+						ws += w;
+					}
+					col = mix(col, acc / ws, smoothstep(0.0, 0.35, k));
+				}
+				gl_FragColor = vec4(col, 1.0);
+			}`;
+		const sh = (type, s) => {
+			const x = gl.createShader(type);
+			gl.shaderSource(x, s);
+			gl.compileShader(x);
+			return gl.getShaderParameter(x, gl.COMPILE_STATUS) ? x : null;
+		};
+		const a = sh(gl.VERTEX_SHADER, vs);
+		const b = sh(gl.FRAGMENT_SHADER, fs);
+		if (a && b) {
+			prog = gl.createProgram();
+			gl.attachShader(prog, a);
+			gl.attachShader(prog, b);
+			gl.linkProgram(prog);
+			if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) prog = null;
+		}
+		if (prog) {
+			gl.useProgram(prog);
+			gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+			gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+			const loc = gl.getAttribLocation(prog, "a");
+			gl.enableVertexAttribArray(loc);
+			gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+			gl.activeTexture(gl.TEXTURE0);
+			gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+			gl.uniform1i(gl.getUniformLocation(prog, "t"), 0);
+		}
+	}
+	const U = (n) => (prog ? gl.getUniformLocation(prog, n) : null);
+	const uCrop = U("crop");
+	const uAspect = U("aspect");
+	const uPx = U("px");
+	const uAmt = U("amt");
+	const uZoom = U("zoom");
+	const uZeit = U("zeit");
+	// Bildquelle hochladen (Bild, verkleinerte Kopie oder laufendes Video)
+	let quelle = null;
+	let qw = 0;
+	let qh = 0;
+	const nimm = (q, w, h) => {
+		quelle = q;
+		qw = w;
+		qh = h;
+		gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, q);
+	};
+	// Auflösung: beim starken Effekt genügt die halbe, erst wenn er sich
+	// beruhigt, wird es schärfer (sonst rechnet die Grafikkarte zu viel)
+	const zeichneBild = (amt, zoom, zeit) => {
+		const W = el.clientWidth;
+		const H = el.clientHeight;
+		if (!quelle || !W || !H) return;
+		const f = amt > 0.9 ? 0.5 : amt > 0.4 ? 1 : Math.min(devicePixelRatio || 1, 1.5);
+		const RW = Math.max(1, Math.round(W * f));
+		const RH = Math.max(1, Math.round(H * f));
+		if (cv.width !== RW || cv.height !== RH) {
+			cv.width = RW;
+			cv.height = RH;
+		}
+		gl.viewport(0, 0, RW, RH);
+		const fa = W / H;
+		const ma = qw / qh;
+		gl.uniform2f(uCrop, ma > fa ? fa / ma : 1, ma > fa ? 1 : ma / fa);
+		gl.uniform1f(uAspect, fa);
+		gl.uniform2f(uPx, 1 / W, 1 / H);
+		gl.uniform1f(uAmt, amt);
+		gl.uniform1f(uZoom, zoom);
+		gl.uniform1f(uZeit, zeit);
+		gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+		cv.classList.add("an");
+	};
+
+	// --- Standbilder: die Poster aller Videos, verkleinert (für den
+	// starken Effekt reicht das) und mit niedriger Priorität geladen ---
+	const bilder = [];
+	if (prog) {
+		const urls = [
+			...new Set(
+				[...(deck?.querySelectorAll(".slides > figure:not([data-clone]) video") || [])]
+					.map((v) => v.dataset.poster || v.getAttribute("poster"))
+					.filter(Boolean)
+			),
+		];
+		for (const url of urls) {
+			const img = new Image();
+			img.decoding = "async";
+			img.fetchPriority = "low";
+			img.onload = () => {
+				const s = Math.min(1, 960 / img.naturalWidth);
+				const c = document.createElement("canvas");
+				c.width = Math.round(img.naturalWidth * s);
+				c.height = Math.round(img.naturalHeight * s);
+				c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+				bilder.push(c);
+			};
+			img.src = url;
+		}
+	}
+	// das erste Bild bzw. Video des sichtbaren Projekts (für den Schluss)
+	const erstes = () =>
+		deck?.querySelector(".hero.is-current .slider")?.activeFigure?.()?.querySelector("img, video");
+
+	// --- Ablauf ---
 	const stand = (t) => (deck?.ladestand ? deck.ladestand(t) : 1);
 	const t0 = performance.now();
 	let d = 0;
-	const zeichne = (now) => {
+	let zahl = -1;
+	let gezeigt = -1;
+	let ruhigAb = 0;
+	const schritt = (now) => {
 		const t = now - t0;
-		const z = t > MAX ? 1 : stand(t);
-		// weich hinterher, nie zurück, nicht schneller als MIN erlaubt
-		d += Math.max(0, z - d) * (z >= 1 ? 0.16 : 0.07);
-		if (MIN) d = Math.min(d, t / MIN);
-		ring.style.strokeDashoffset = String(U * (1 - d));
-		if (z >= 1 && d > 0.995) return auf();
-		requestAnimationFrame(zeichne);
+		if (!ruhigAb) {
+			const z = t > MAX ? 1 : stand(t);
+			// weich hinterher, nie zurück, nicht schneller als MIN erlaubt
+			d += Math.max(0, z - d) * (z >= 1 ? 0.14 : 0.06);
+			if (MIN) d = Math.min(d, t / MIN);
+			const n = z >= 1 && d > 0.995 ? 100 : Math.min(99, Math.floor(d * 100));
+			if (n !== zahl) wert.textContent = String((zahl = n));
+			if (prog && bilder.length) {
+				// Standbilder laufen durch, jedes zoomt dabei leicht heran
+				const k = reduceMotion ? 0 : Math.floor(t / TAKT) % bilder.length;
+				if (k !== gezeigt) {
+					gezeigt = k;
+					nimm(bilder[k], bilder[k].width, bilder[k].height);
+				}
+				const anteil = reduceMotion ? 0 : (t % TAKT) / TAKT;
+				zeichneBild(1, 1 - 0.07 * anteil, reduceMotion ? 0 : t / 1000);
+			}
+			if (n === 100) {
+				ruhigAb = now;
+				ruhig();
+			}
+		} else {
+			// der Effekt beruhigt sich auf dem laufenden ersten Video
+			const k = RUHE ? Math.min(1, (now - ruhigAb) / RUHE) : 1;
+			const amt = 1 - (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
+			const m = erstes();
+			if (prog && m) {
+				if (m.tagName === "VIDEO" ? m.readyState >= 2 : m.complete && m.naturalWidth) {
+					nimm(m, m.videoWidth || m.naturalWidth, m.videoHeight || m.naturalHeight);
+				}
+				zeichneBild(amt, 1, (now - t0) / 1000);
+			}
+			if (k >= 1) return auf();
+		}
+		requestAnimationFrame(schritt);
 	};
-	const auf = () => {
-		ring.style.strokeDashoffset = "0";
+	const ruhig = () => {
 		try {
 			sessionStorage.setItem("lader", "fertig");
 		} catch {}
-		// Angespieltes zurück auf Anfang, bevor sich die Blende öffnet
+		// Angespieltes zurück auf Anfang, bevor man etwas sieht
 		deck?.vorlaufEnde?.();
+		el.classList.add("ruhig");
+	};
+	const auf = () => {
 		el.classList.add("auf");
 		// danach ganz raus: Safari zählt feste Flächen am Rand sonst als Leiste
-		setTimeout(() => el.remove(), reduceMotion ? 500 : 1300);
+		setTimeout(() => el.remove(), 600);
 	};
-	requestAnimationFrame(zeichne);
+	requestAnimationFrame(schritt);
 })();

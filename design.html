@@ -26,13 +26,10 @@
 		</script>
 	</head>
 	<body>
-		<!-- Ladebild: deckt das Laden ab, bis das erste Video läuft (script.js) -->
+		<!-- Ladebild: deckt das Laden ab, bis die Seite fertig ist (script.js) -->
 		<div class="lader" aria-hidden="true">
-			<svg class="lader-zeichen" viewBox="0 0 48 48">
-				<circle class="lader-spur" cx="24" cy="24" r="22" />
-				<circle class="lader-ring" cx="24" cy="24" r="22" transform="rotate(-90 24 24)" />
-				<circle class="lader-punkt" cx="24" cy="24" r="4" />
-			</svg>
+			<canvas class="lader-bild"></canvas>
+			<div class="lader-zahl"><span class="lader-wert">0</span><span class="lader-prozent">%</span></div>
 		</div>
 		<header class="topbar">
 			<span class="wordmark">Julian Thurner</span>
