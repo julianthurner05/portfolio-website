@@ -1259,7 +1259,10 @@ if (cBar) {
 	// solange sichtbar (.vorlauf), denn Safari spielt nur Sichtbares. Eins
 	// nach dem anderen, die Nachbarn zuerst
 	const VORRAT = 4; // Sekunden ab Anfang
-	const vorlaufAus = !document.querySelector(".lader") || !!navigator.connection?.saveData;
+	const vorlaufAus =
+		!document.querySelector(".lader") ||
+		document.documentElement.classList.contains("geladen") ||
+		!!navigator.connection?.saveData;
 	let vorlaufAn = false;
 	const erledigt = new Set();
 	const puffer = (v) => (v.buffered.length ? Math.min(1, v.buffered.end(0) / Math.min(VORRAT, v.duration || VORRAT)) : 0);
@@ -1738,10 +1741,13 @@ if (cBar) {
 // Weiterblättern. Der Ring zeichnet diesen Stand. Beim ersten Besuch je
 // Sitzung zeichnet er sich mindestens gut eine Sekunde, damit er nicht nur
 // aufblitzt; nach spätestens 15 s geht es auf jeden Fall auf (dann dreht
-// sich an noch ladenden Videos der kleine Ladering)
+// sich an noch ladenden Videos der kleine Ladering). Ist es einmal
+// aufgegangen, kommt es in dieser Sitzung nicht wieder (Musik und zurück,
+// neu laden): dann liegt alles im Browser-Cache (design.html, Kopf)
 (() => {
 	const el = document.querySelector(".lader");
 	if (!el) return;
+	if (document.documentElement.classList.contains("geladen")) return el.remove();
 	const deck = document.querySelector("main.deck");
 	const ring = el.querySelector(".lader-ring");
 	const U = 2 * Math.PI * 22;
@@ -1770,6 +1776,9 @@ if (cBar) {
 	};
 	const auf = () => {
 		ring.style.strokeDashoffset = "0";
+		try {
+			sessionStorage.setItem("lader", "fertig");
+		} catch {}
 		// Angespieltes zurück auf Anfang, bevor sich die Blende öffnet
 		deck?.vorlaufEnde?.();
 		el.classList.add("auf");

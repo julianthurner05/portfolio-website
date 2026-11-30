@@ -996,6 +996,10 @@ body.cinema.film-laedt::after {
 	/* fällt das Script aus, geht es nach 9 s von selbst weg */
 	animation: lader-notaus 0.6s ease 9s forwards;
 }
+/* schon einmal geladen (design.html, Kopf): gar kein Ladebild */
+.geladen .lader {
+	display: none;
+}
 .lader::before {
 	content: "";
 	position: absolute;

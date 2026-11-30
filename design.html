@@ -17,6 +17,13 @@
 		<link rel="preload" href="fonts/NeueMontreal-Regular.otf" as="font" type="font/otf" crossorigin />
 		<link rel="preload" href="fonts/NeueMontreal-Bold.otf" as="font" type="font/otf" crossorigin />
 		<link rel="stylesheet" href="styles.css" />
+		<!-- in dieser Sitzung schon einmal ganz geladen: ohne Ladebild (die
+		     Entscheidung fällt vor dem ersten Bild, sonst blitzt es auf) -->
+		<script>
+			try {
+				if (sessionStorage.getItem("lader") === "fertig") document.documentElement.classList.add("geladen");
+			} catch (e) {}
+		</script>
 	</head>
 	<body>
 		<!-- Ladebild: deckt das Laden ab, bis das erste Video läuft (script.js) -->
