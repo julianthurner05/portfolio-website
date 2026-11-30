@@ -1607,3 +1607,72 @@ if (cBar) {
 		addEventListener("hashchange", () => requestAnimationFrame(pin));
 	}
 })();
+
+// Ladebild (styles.css, .lader): deckt das Laden ab, bis das erste Video
+// wirklich läuft — man sieht nie Standbild und Warten, sondern gleich die
+// laufende Seite. Der Ring zeichnet den echten Stand: Schrift, Standbild
+// (mit Effekt), die ersten Sekunden Video. Beim ersten Besuch je Sitzung
+// zeichnet er sich mindestens gut eine Sekunde, damit er nicht nur
+// aufblitzt; nach spätestens 8 s geht es auf jeden Fall auf (dann dreht
+// sich am Video der kleine Ladering weiter). Lässt der Browser das Video
+// nicht spielen (iOS-Stromsparmodus), wartet es nicht darauf
+(() => {
+	const el = document.querySelector(".lader");
+	if (!el) return;
+	const ring = el.querySelector(".lader-ring");
+	const U = 2 * Math.PI * 22;
+	ring.style.strokeDasharray = `${U} ${U}`;
+	ring.style.strokeDashoffset = String(U);
+	let erst = true;
+	try {
+		erst = !sessionStorage.getItem("lader");
+		sessionStorage.setItem("lader", "1");
+	} catch {}
+	const MIN = reduceMotion ? 0 : erst ? 1200 : 400;
+	const MAX = 8000;
+	let pausiertSeit = 0;
+	// 0 … 1: wie weit die sichtbare Seite fertig ist
+	const stand = (t) => {
+		const deck = document.querySelector("main.deck");
+		const fr = deck
+			?.querySelector(".hero.is-current .slider")
+			?.activeFigure?.()
+			?.querySelector(".work-frame");
+		if (!fr) return 1;
+		const schrift = !document.fonts || document.fonts.status === "loaded";
+		const bild = fr.classList.contains("lens-ready");
+		const basis = (schrift ? 0.15 : 0) + (bild ? 0.35 : 0);
+		const v = fr.querySelector("video");
+		if (!v) return basis >= 0.5 ? 1 : basis;
+		// läuft: mit Effekt erst, wenn die Leinwand Videobilder zeigt
+		const laeuft = fr.live !== undefined ? fr.live > 1 : !v.paused && v.currentTime > 0.1;
+		if (laeuft) return basis >= 0.5 ? 1 : basis + 0.45;
+		// nach dem Standbild bleibt ein Video, das spielen soll, nur
+		// pausiert, wenn der Browser es nicht lässt
+		if (v.paused && bild && !deck.classList.contains("hold")) {
+			pausiertSeit ||= t;
+			if (t - pausiertSeit > 1500) return 1;
+		} else pausiertSeit = 0;
+		const b = v.buffered.length ? v.buffered.end(0) : 0;
+		return basis + 0.45 * Math.min(1, b / Math.min(3, v.duration || 3));
+	};
+	const t0 = performance.now();
+	let d = 0;
+	const zeichne = (now) => {
+		const t = now - t0;
+		const z = t > MAX ? 1 : stand(t);
+		// weich hinterher, nie zurück, nicht schneller als MIN erlaubt
+		d += Math.max(0, z - d) * (z >= 1 ? 0.16 : 0.07);
+		if (MIN) d = Math.min(d, t / MIN);
+		ring.style.strokeDashoffset = String(U * (1 - d));
+		if (z >= 1 && d > 0.995) return auf();
+		requestAnimationFrame(zeichne);
+	};
+	const auf = () => {
+		ring.style.strokeDashoffset = "0";
+		el.classList.add("auf");
+		// danach ganz raus: Safari zählt feste Flächen am Rand sonst als Leiste
+		setTimeout(() => el.remove(), reduceMotion ? 500 : 1300);
+	};
+	requestAnimationFrame(zeichne);
+})();

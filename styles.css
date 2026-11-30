@@ -968,6 +968,132 @@ body.cinema.film-laedt::after {
 		rotate: 360deg;
 	}
 }
+
+/* Ladebild beim Öffnen (script.js): eine dunkle Fläche deckt das Laden
+   ab. Darauf das Zeichen aus Favicon und Cursor, Ring mit Punkt; der
+   Ring zeichnet sich mit dem echten Ladestand. Läuft das erste Video,
+   öffnet er sich wie eine Blende: in ihm erscheint die Seite, und er
+   wächst, bis sie ganz frei ist. Die Fläche reicht bis unter die
+   Safari-Leisten, ihre Mitte ist die des Karussells */
+@property --lader-d {
+	syntax: "<length>";
+	inherits: true;
+	initial-value: 44px;
+}
+.lader {
+	--lader-d: 44px;
+	--loch: 0px;
+	position: fixed;
+	inset: calc(-1 * var(--sb, 0px)) 0 calc(-1 * var(--below, 0px));
+	/* über allem außer dem Cursor */
+	z-index: 38;
+	/* fällt das Script aus, geht es nach 9 s von selbst weg */
+	animation: lader-notaus 0.6s ease 9s forwards;
+}
+.lader::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	background: var(--black);
+	-webkit-mask: radial-gradient(circle at 50% 50%, transparent var(--loch), #000 calc(var(--loch) + 0.5px));
+	mask: radial-gradient(circle at 50% 50%, transparent var(--loch), #000 calc(var(--loch) + 0.5px));
+}
+/* der Rand der Blende: übernimmt beim Öffnen vom gezeichneten Ring */
+.lader::after {
+	content: "";
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	width: calc(var(--lader-d) + var(--line));
+	height: calc(var(--lader-d) + var(--line));
+	translate: -50% -50%;
+	border: var(--line) solid #fff;
+	border-radius: 50%;
+	opacity: 0;
+}
+.lader-zeichen {
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	width: 48px;
+	height: 48px;
+	margin: -24px 0 0 -24px;
+	overflow: visible;
+}
+.lader-spur,
+.lader-ring {
+	fill: none;
+	stroke-width: var(--line);
+}
+.lader-spur {
+	stroke: rgba(255, 255, 255, 0.14);
+}
+.lader-ring {
+	stroke: #fff;
+	/* script.js setzt Länge und Stand */
+	stroke-dasharray: 0 999;
+}
+.lader-punkt {
+	fill: #fff;
+	transform-box: fill-box;
+	transform-origin: center;
+	animation: lader-puls 1.4s ease-in-out infinite alternate;
+	transition: transform 0.35s cubic-bezier(0.6, 0, 0.4, 1);
+}
+.lader.auf {
+	--lader-d: 160vmax;
+	--loch: calc(var(--lader-d) / 2 - var(--line) / 2);
+	transition: --lader-d 1s cubic-bezier(0.55, 0, 0.15, 1) 0.12s;
+}
+.lader.auf::after {
+	animation: lader-rand 1.12s linear forwards;
+}
+.lader.auf .lader-spur,
+.lader.auf .lader-ring {
+	visibility: hidden;
+}
+.lader.auf .lader-punkt {
+	animation: none;
+	transform: scale(0);
+}
+@keyframes lader-puls {
+	from {
+		opacity: 1;
+	}
+	to {
+		opacity: 0.35;
+	}
+}
+@keyframes lader-rand {
+	0%,
+	55% {
+		opacity: 1;
+	}
+	100% {
+		opacity: 0;
+	}
+}
+@keyframes lader-notaus {
+	to {
+		opacity: 0;
+		visibility: hidden;
+	}
+}
+/* ohne Bewegung: kein Öffnen, nur leise ausblenden */
+@media (prefers-reduced-motion: reduce) {
+	.lader-punkt {
+		animation: none;
+	}
+	.lader.auf {
+		--lader-d: 44px;
+		--loch: 0px;
+		opacity: 0;
+		transition: opacity 0.4s ease;
+	}
+	.lader.auf::after {
+		animation: none;
+	}
+}
 .media-hero h1,
 .media-hero .more {
 	color: #fff;
