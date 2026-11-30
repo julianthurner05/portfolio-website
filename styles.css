@@ -1597,12 +1597,15 @@ form.contact button {
 }
 
 /* Cursor-Duo: schneller Punkt, träger Ring, beides invertiert
-   über dem Untergrund; der Systemzeiger ist komplett aus */
+   über dem Untergrund; der Systemzeiger ist komplett aus. Er ist ein
+   durchsichtiges Bild statt "none": bei "none" blendet Firefox am Mac
+   den Zeiger aus und merkt sich das; blendet macOS ihn beim Scrollen
+   wieder ein, bleibt er sichtbar. Ein unsichtbares Bild bleibt unsichtbar */
 @media (pointer: fine) {
 	*,
 	*::before,
 	*::after {
-		cursor: none !important;
+		cursor: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR42mNgAAIAAAUAAen63NgAAAAASUVORK5CYII=") 0 0, none !important;
 	}
 }
 #cursor,
