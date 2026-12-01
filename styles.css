@@ -427,13 +427,16 @@ main.deck > .hero.is-moving {
 	justify-items: center;
 	gap: 1.6rem;
 }
+/* quadratisch zugeschnitten, so hoch wie das ganze Querformat-Bild
+   (1600 × 1049) bei 10–15rem Breite wäre */
 .about-photo {
 	margin: 0;
-	width: clamp(10rem, 18vw, 15rem);
+	width: calc(clamp(10rem, 18vw, 15rem) * 1049 / 1600);
 }
 .about-photo img {
 	width: 100%;
-	height: auto;
+	aspect-ratio: 1;
+	object-fit: cover;
 	display: block;
 }
 .about-text {
