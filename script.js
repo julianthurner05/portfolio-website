@@ -323,18 +323,6 @@ if (trackList.length) {
 	}
 }
 
-// Kontakt: baut aus den Feldern eine Mail und öffnet das Mailprogramm
-const form = document.querySelector("form.contact");
-if (form) {
-	form.addEventListener("submit", (e) => {
-		e.preventDefault();
-		const d = new FormData(form);
-		const subject = encodeURIComponent(`Anfrage von ${d.get("name")}`);
-		const body = encodeURIComponent(`${d.get("message")}\n\n${d.get("name")}\n${d.get("email")}`);
-		location.href = `mailto:me@julianthurner.com?subject=${subject}&body=${body}`;
-	});
-}
-
 // Leichtes Lenis-Smooth-Scrolling; die Snap-Startseite bleibt nativ
 let lenis = null;
 if (window.Lenis && !reduceMotion && !document.querySelector("main.snap") && !document.querySelector(".shelf")) {

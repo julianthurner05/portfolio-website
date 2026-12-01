@@ -422,43 +422,25 @@ main.deck > .hero.is-moving {
 	width: clamp(3rem, 8vw, 6rem);
 	height: clamp(3rem, 8vw, 6rem);
 }
-/* Über mich: Porträt links (bleibt stehen), rechts Text und Formular */
-.about-grid {
-	display: grid;
-	grid-template-columns: minmax(16rem, 28rem) minmax(0, 42rem);
-	gap: clamp(2rem, 6vw, 6rem);
-	align-items: start;
+/* Über mich: kleines Porträt in der Mitte, darunter klein der Text */
+.about {
+	justify-items: center;
+	gap: 1.6rem;
 }
 .about-photo {
 	margin: 0;
-	position: sticky;
-	top: calc(var(--pad) + 3rem);
+	width: clamp(10rem, 18vw, 15rem);
 }
 .about-photo img {
 	width: 100%;
 	height: auto;
 	display: block;
 }
-.about-body {
-	display: grid;
-	gap: 2.2rem;
-}
-.about-body h1 {
+.about-text {
 	margin: 0;
-}
-.about-body .intro {
-	font-size: clamp(1rem, 1.4vw, 1.15rem);
-	line-height: 1.5;
-	margin: 0;
-}
-@media (max-width: 760px) {
-	.about-grid {
-		grid-template-columns: 1fr;
-	}
-	.about-photo {
-		position: static;
-		max-width: 26rem;
-	}
+	max-width: 24rem;
+	font-size: 0.8125rem;
+	line-height: 1.55;
 }
 .page .cols {
 	display: grid;
@@ -1457,56 +1439,6 @@ body.cinema .cinema-close {
 .works-list a:hover {
 	text-decoration: underline;
 	text-underline-offset: 0.3em;
-}
-
-/* Kontakt: große Zeilen-Labels, Linie statt Kasten, Senden unten rechts */
-form.contact {
-	display: grid;
-	gap: 2.4rem;
-	width: min(100%, 46rem);
-}
-form.contact label {
-	display: grid;
-	grid-template-columns: minmax(9ch, auto) 1fr;
-	align-items: end;
-	gap: 1.5rem;
-	font-size: clamp(1.4rem, 3vw, 2.1rem);
-	font-weight: 400;
-	letter-spacing: 0.02em;
-}
-form.contact input,
-form.contact textarea {
-	border: 0;
-	border-bottom: var(--line) solid var(--black);
-	background: none;
-	font: inherit;
-	font-size: 1.35rem;
-	color: inherit;
-	padding: 0.35em 0;
-	border-radius: 0;
-	min-width: 0;
-}
-form.contact textarea {
-	min-height: 6.5rem;
-	resize: vertical;
-}
-form.contact input:focus-visible,
-form.contact textarea:focus-visible {
-	outline: none;
-	border-bottom-color: var(--blue);
-	box-shadow: 0 var(--line) 0 0 var(--blue);
-}
-form.contact button {
-	justify-self: end;
-	font-size: 1.35rem;
-}
-
-@media (max-width: 540px) {
-	form.contact label {
-		grid-template-columns: 1fr;
-		align-items: start;
-		gap: 0.4rem;
-	}
 }
 
 @media (prefers-reduced-motion: reduce) {
