@@ -422,8 +422,8 @@ main.deck > .hero.is-moving {
 	width: clamp(3rem, 8vw, 6rem);
 	height: clamp(3rem, 8vw, 6rem);
 }
-/* Über mich: kleines Porträt links, der Text klein in der Serife rechts,
-   weit auseinander (am Handy untereinander) */
+/* Über mich: kleines Porträt links, der Text klein rechts, weit
+   auseinander (am Handy untereinander) */
 .about {
 	grid-template-columns: auto auto;
 	justify-content: space-between;
@@ -452,13 +452,8 @@ main.deck > .hero.is-moving {
 .about-text {
 	margin: 0;
 	max-width: 24rem;
-	font-family: "ABC Otto", Georgia, serif;
-	font-weight: 300;
-	font-variant-numeric: lining-nums;
-	font-feature-settings: "lnum" 1, "onum" 0;
-	font-size: 0.9375rem;
-	line-height: 1.4;
-	letter-spacing: -0.01em;
+	font-size: 0.875rem;
+	line-height: 1.5;
 }
 .page .cols {
 	display: grid;
