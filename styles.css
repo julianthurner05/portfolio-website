@@ -422,10 +422,20 @@ main.deck > .hero.is-moving {
 	width: clamp(3rem, 8vw, 6rem);
 	height: clamp(3rem, 8vw, 6rem);
 }
-/* Über mich: kleines Porträt in der Mitte, darunter klein der Text */
+/* Über mich: kleines Porträt links, der Text klein in der Serife rechts,
+   weit auseinander (am Handy untereinander) */
 .about {
-	justify-items: center;
-	gap: 1.6rem;
+	grid-template-columns: auto auto;
+	justify-content: space-between;
+	align-items: center;
+	gap: 2rem;
+}
+@media (max-width: 760px) {
+	.about {
+		grid-template-columns: 1fr;
+		justify-items: start;
+		gap: 2.5rem;
+	}
 }
 /* quadratisch zugeschnitten, so hoch wie das ganze Querformat-Bild
    (1600 × 1049) bei 10–15rem Breite wäre */
@@ -442,8 +452,13 @@ main.deck > .hero.is-moving {
 .about-text {
 	margin: 0;
 	max-width: 24rem;
-	font-size: 0.8125rem;
-	line-height: 1.55;
+	font-family: "ABC Otto", Georgia, serif;
+	font-weight: 300;
+	font-variant-numeric: lining-nums;
+	font-feature-settings: "lnum" 1, "onum" 0;
+	font-size: 0.9375rem;
+	line-height: 1.4;
+	letter-spacing: -0.01em;
 }
 .page .cols {
 	display: grid;
