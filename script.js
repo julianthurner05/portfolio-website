@@ -376,6 +376,30 @@ if (dot && ring && matchMedia("(pointer: fine)").matches) {
 	});
 	addEventListener("pointerdown", () => document.body.classList.add("cursor-down"));
 	addEventListener("pointerup", () => document.body.classList.remove("cursor-down"));
+	// Safari am Mac zeigt beim Scrollen den Systemzeiger wieder, bis sich
+	// die Maus bewegt. Ändert sich irgendwo ein Zeiger-Stil, prüft Safari
+	// den Zeiger unter der Maus neu ("none") und blendet ihn wieder aus:
+	// dafür am Punkt, der selbst keine Maus fängt, kurz einen anderen Zeiger
+	// setzen und gleich zurück (beide Male sofort rechnen lassen, sonst sieht
+	// Safari keine Änderung). Zu sehen ist davon nichts
+	const zeigerAus = () => {
+		dot.style.setProperty("cursor", "default", "important");
+		void getComputedStyle(dot).cursor;
+		dot.style.removeProperty("cursor");
+		void getComputedStyle(dot).cursor;
+	};
+	// bei jedem Rad-Ereignis und noch ein paar Mal danach (Schwung, Ende
+	// der Geste, Projektwechsel)
+	let nachRad = [];
+	addEventListener(
+		"wheel",
+		() => {
+			zeigerAus();
+			for (const t of nachRad) clearTimeout(t);
+			nachRad = [150, 500, 1000].map((ms) => setTimeout(zeigerAus, ms));
+		},
+		{ capture: true, passive: true }
+	);
 	if (!reduceMotion) {
 		(function follow() {
 			dx += (px - dx) * 0.4;
