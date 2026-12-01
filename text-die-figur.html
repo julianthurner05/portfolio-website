@@ -15,8 +15,21 @@
 		<link rel="preload" href="fonts/ABCOtto-Light-Trial.otf" as="font" type="font/otf" crossorigin />
 		<link rel="preload" href="fonts/ABCOtto-LightItalic-Trial.otf" as="font" type="font/otf" crossorigin />
 		<link rel="stylesheet" href="styles.css" />
+		<!-- in dieser Sitzung schon einmal ganz geladen: ohne Ladebild (die
+		     Entscheidung fällt vor dem ersten Bild, sonst blitzt es auf) -->
+		<script>
+			try {
+				if (sessionStorage.getItem("lader") === "fertig") document.documentElement.classList.add("geladen");
+			} catch (e) {}
+		</script>
 	</head>
 	<body>
+		<!-- Ladebild: kommt man hier auf die Website, lädt es den Designbereich
+		     vor (script.js) -->
+		<div class="lader" aria-hidden="true">
+			<canvas class="lader-bild"></canvas>
+			<div class="lader-zahl"><span class="lader-wert">0</span><span class="lader-prozent">%</span></div>
+		</div>
 		<header class="topbar">
 			<span class="wordmark">Julian Thurner</span>
 			<nav>

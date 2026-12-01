@@ -41,8 +41,7 @@ export default {
 			const antwort = await nurDesign(request, env, url);
 			if (antwort) return antwort;
 		} else {
-			// Home ist die Design-Seite: "/" zeigt sie, /design führt dorthin,
-			// Musik und Text (mit den einzelnen Texten) vorerst ebenso
+			// Home ist die Design-Seite: "/" zeigt sie, /design führt dorthin
 			const p = url.pathname;
 			if (p === "/" || p === "/index.html") return env.ASSETS.fetch(new Request(new URL("/design", url), request));
 			if (NACH_HAUSE.test(p)) return Response.redirect(new URL("/", url), 302);
@@ -53,9 +52,8 @@ export default {
 	},
 };
 
-// Seiten, die auf Home (die Design-Seite unter "/") führen: /design selbst,
-// Musik und Text samt den einzelnen Texten (text-…)
-const NACH_HAUSE = /^\/(design|musik|text)(\.html|-[^/]*)?\/?$/;
+// /design führt auf Home (die Design-Seite unter "/")
+const NACH_HAUSE = /^\/design(\.html)?\/?$/;
 
 // Live gibt es vorerst nur den Design-Bereich (NUR_DESIGN, wrangler.jsonc;
 // in der Vorschau und lokal bleiben Menüleiste und Über mich): "/" ist die
@@ -64,7 +62,7 @@ const NACH_HAUSE = /^\/(design|musik|text)(\.html|-[^/]*)?\/?$/;
 // Seite braucht, und das Schreibprogramm
 const DURCH = [
 	/^\/(media|film|fonts)\//,
-	/^\/(styles\.css|script\.js|favicon\.(svg|png)|apple-touch-icon\.png)$/,
+	/^\/(styles\.css|script\.js|sw\.js|favicon\.(svg|png)|apple-touch-icon\.png)$/,
 	/^\/(schreiben|favicon-schreiben\.(svg|png)|apple-touch-schreiben\.png)$/,
 ];
 async function nurDesign(request, env, url) {

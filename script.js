@@ -1,5 +1,10 @@
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+// Zwischenspeicher für die Videos (sw.js): einmal geladen, bleiben sie
+// über Seitenwechsel und Besuche hinweg da (Safari lädt sie sonst jedes
+// Mal neu)
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+
 // Escape schließt offene Infobox-Panels
 addEventListener("keydown", (e) => {
 	if (e.key !== "Escape") return;
@@ -1760,7 +1765,10 @@ if (cBar) {
 // nicht nur aufblitzt; nach spätestens 15 s geht es auf jeden Fall auf
 // (dann dreht sich an noch ladenden Videos der kleine Ladering). Ist es
 // einmal aufgegangen, kommt es in dieser Sitzung nicht wieder (Musik und
-// zurück, neu laden): dann liegt alles im Browser-Cache (design.html, Kopf)
+// zurück, neu laden): dann liegt alles im Browser-Cache bzw. die Videos
+// im Zwischenspeicher (sw.js; Kopf von design.html). Kommt man über Musik
+// oder Text auf die Website, läuft das Ladebild dort und lädt den
+// Designbereich vor (siehe "fremd")
 (() => {
 	const el = document.querySelector(".lader");
 	if (!el) return;
@@ -1966,35 +1974,155 @@ if (cBar) {
 			return false;
 		}
 	};
-	if (prog) {
-		const urls = [
-			...new Set(
-				[...(deck?.querySelectorAll(".slides > figure:not([data-clone]) video") || [])]
-					.map((v) => v.dataset.poster || v.getAttribute("poster"))
-					.filter(Boolean)
-			),
-		];
-		for (const url of urls) {
+	// ein Bild laden (landet so auch im Browser-Cache); als Standbild läuft
+	// es mit, wenn es ein Poster ist
+	const bildLaden = (url, alsStandbild) =>
+		new Promise((fertig) => {
 			const img = new Image();
 			img.decoding = "async";
 			img.fetchPriority = "low";
 			img.onload = () => {
-				const s = Math.min(1, 960 / img.naturalWidth);
-				const c = document.createElement("canvas");
-				c.width = Math.round(img.naturalWidth * s);
-				c.height = Math.round(img.naturalHeight * s);
-				c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-				if (!dunkel(c)) bilder.push(c);
+				if (prog && alsStandbild) {
+					const s = Math.min(1, 960 / img.naturalWidth);
+					const c = document.createElement("canvas");
+					c.width = Math.round(img.naturalWidth * s);
+					c.height = Math.round(img.naturalHeight * s);
+					c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+					if (!dunkel(c)) bilder.push(c);
+				}
+				fertig();
 			};
+			img.onerror = () => fertig();
 			img.src = url;
-		}
+		});
+	if (deck && prog) {
+		const urls = new Set(
+			[...deck.querySelectorAll(".slides > figure:not([data-clone]) video")]
+				.map((v) => v.dataset.poster || v.getAttribute("poster"))
+				.filter(Boolean)
+		);
+		for (const url of urls) bildLaden(url, true);
 	}
 	// das erste Bild bzw. Video des sichtbaren Projekts (für den Schluss)
 	const erstes = () =>
 		deck?.querySelector(".hero.is-current .slider")?.activeFigure?.()?.querySelector("img, video");
 
+	// --- Musik und Text: das Ladebild lädt den Designbereich vor ---
+	// Die Design-Seite holen, daraus die Standbilder und von jedem Projekt
+	// das erste Bild bzw. die ersten Sekunden des ersten Videos (gut so viel
+	// wie der Vorlauf dort), die Videos über den Zwischenspeicher (sw.js):
+	// nur dort bleiben sie auch über den Seitenwechsel. Klickt man danach
+	// auf Design, steht es sofort, ohne Ladebild
+	const fremd =
+		!deck &&
+		(() => {
+			const STUECK = 1 << 20; // wie in sw.js
+			const SEK = 4.5;
+			let seite = 0;
+			let bilderDa = 0;
+			let bilderAlle = 0;
+			const videos = [];
+			let fertig = false;
+			// steuert sw.js die Seite? Beim allerersten Besuch erst, wenn er
+			// eingerichtet ist (ohne ihn bleiben Videos nicht über den Wechsel)
+			const gesteuert = () =>
+				new Promise((ja) => {
+					const sw = navigator.serviceWorker;
+					if (!sw) return ja(false);
+					if (sw.controller) return ja(true);
+					const t = setTimeout(() => ja(!!sw.controller), 4000);
+					sw.addEventListener(
+						"controllerchange",
+						() => {
+							clearTimeout(t);
+							ja(true);
+						},
+						{ once: true }
+					);
+					// läuft er schon, ohne diese Seite zu steuern: darum bitten
+					sw.ready.then((r) => r.active?.postMessage("uebernehmen")).catch(() => {});
+				});
+			// Länge eines Videos in Sekunden aus seinem Kopf (mvhd), sonst 0
+			const laenge = (buf) => {
+				const b = new Uint8Array(buf);
+				for (let i = 4; i + 36 < b.length; i++) {
+					if (b[i] !== 0x6d || b[i + 1] !== 0x76 || b[i + 2] !== 0x68 || b[i + 3] !== 0x64) continue;
+					const dv = new DataView(buf, i + 4);
+					const v1 = dv.getUint8(0) === 1;
+					const skala = dv.getUint32(v1 ? 20 : 12);
+					const dauer = v1 ? dv.getUint32(24) * 2 ** 32 + dv.getUint32(28) : dv.getUint32(16);
+					return skala ? dauer / skala : 0;
+				}
+				return 0;
+			};
+			const stueck = async (pfad, k) => {
+				const r = await fetch(pfad, { headers: { range: `bytes=${k * STUECK}-${(k + 1) * STUECK - 1}` } });
+				return r.status === 206 ? r : null;
+			};
+			// erst das erste Stück (Kopf mit der Länge), dann so viele, wie die
+			// ersten Sekunden brauchen
+			const videoVorladen = async (x) => {
+				const r0 = await stueck(x.pfad, 0);
+				if (!r0) return;
+				const gesamt = Number(/\/(\d+)$/.exec(r0.headers.get("content-range") || "")?.[1]) || 0;
+				const dauer = laenge(await r0.arrayBuffer());
+				const bytes = dauer && gesamt ? (gesamt / dauer) * SEK + 65536 : 3 * STUECK;
+				x.noetig = Math.max(1, Math.min(Math.ceil(bytes / STUECK), gesamt ? Math.ceil(gesamt / STUECK) : 3));
+				x.da = 1;
+				for (let k = 1; k < x.noetig; k++) {
+					const r = await stueck(x.pfad, k);
+					if (!r) return;
+					await r.arrayBuffer();
+					x.da = k + 1;
+				}
+			};
+			(async () => {
+				try {
+					const sw = await gesteuert();
+					const doc = new DOMParser().parseFromString(await (await fetch("/")).text(), "text/html");
+					seite = 1;
+					// wie die Seite selbst: hochkant die Hochformat-Fassungen
+					const hoch = matchMedia("(orientation: portrait)").matches;
+					const poster = new Set();
+					const erstesBild = [];
+					// (im HTML noch main.snap, zum Karussell wird es erst im Script)
+					for (const h of doc.querySelectorAll("main > .hero")) {
+						for (const v of h.querySelectorAll(".slides > figure video")) {
+							const p = (hoch && v.dataset.portraitPoster) || v.dataset.poster;
+							if (p) poster.add(p);
+						}
+						const m = h.querySelector(".slides > figure")?.querySelector("video, img");
+						if (m?.tagName === "VIDEO") {
+							const src = (hoch && m.dataset.portrait) || m.getAttribute("src");
+							if (src && sw) videos.push({ pfad: new URL(src, location.href).pathname, da: 0, noetig: 1 });
+						} else if (m) {
+							const src = m.dataset.src || m.getAttribute("src");
+							if (src) erstesBild.push(src);
+						}
+					}
+					bilderAlle = poster.size + erstesBild.length;
+					const gezaehlt = (p) => p.then(() => bilderDa++);
+					await Promise.all([
+						...[...poster].map((u) => gezaehlt(bildLaden(u, true))),
+						...erstesBild.map((u) => gezaehlt(bildLaden(u, false))),
+						...videos.map((x) => videoVorladen(x).catch(() => {})),
+					]);
+				} catch {}
+				fertig = true;
+			})();
+			return {
+				stand: () => {
+					if (fertig) return 1;
+					const schrift = !document.fonts || document.fonts.status === "loaded";
+					const b = bilderAlle ? bilderDa / bilderAlle : 0;
+					const v = videos.length ? videos.reduce((s, x) => s + Math.min(1, x.da / x.noetig), 0) / videos.length : 0;
+					return Math.min(0.99, (schrift ? 0.1 : 0) + 0.1 * seite + 0.3 * b + 0.5 * v);
+				},
+			};
+		})();
+
 	// --- Ablauf ---
-	const stand = (t) => (deck?.ladestand ? deck.ladestand(t) : 1);
+	const stand = (t) => (deck?.ladestand ? deck.ladestand(t) : fremd ? fremd.stand() : 1);
 	const t0 = performance.now();
 	let d = 0;
 	let zahl = -1;
@@ -2002,13 +2130,23 @@ if (cBar) {
 	let ruhigAb = 0;
 	const schritt = (now) => {
 		const t = now - t0;
-		if (!ruhigAb) {
-			const z = t > MAX ? 1 : stand(t);
-			// weich hinterher, nie zurück, nicht schneller als MIN erlaubt
-			d += Math.max(0, z - d) * (z >= 1 ? 0.14 : 0.06);
-			if (MIN) d = Math.min(d, t / MIN);
-			const n = z >= 1 && d > 0.995 ? 100 : Math.min(99, Math.floor(d * 100));
-			if (n !== zahl) wert.textContent = String((zahl = n));
+		if (!ruhigAb || !deck) {
+			if (!ruhigAb) {
+				const z = t > MAX ? 1 : stand(t);
+				// weich hinterher, nie zurück, nicht schneller als MIN erlaubt
+				d += Math.max(0, z - d) * (z >= 1 ? 0.14 : 0.06);
+				if (MIN) d = Math.min(d, t / MIN);
+				const n = z >= 1 && d > 0.995 ? 100 : Math.min(99, Math.floor(d * 100));
+				if (n !== zahl) wert.textContent = String((zahl = n));
+				if (n === 100) {
+					ruhigAb = now;
+					ruhig();
+				}
+			} else if (now - ruhigAb > 350) {
+				// Musik, Text: darunter ist kein Video, in das es übergehen
+				// könnte; ist die Zahl abgetaucht, blendet es einfach aus
+				return auf();
+			}
 			if (prog && bilder.length) {
 				// Standbilder laufen durch, jedes zoomt dabei leicht heran
 				const k = reduceMotion ? 0 : Math.floor(t / TAKT) % bilder.length;
@@ -2018,10 +2156,6 @@ if (cBar) {
 				}
 				const anteil = reduceMotion ? 0 : (t % TAKT) / TAKT;
 				zeichneBild(1, 1 - 0.07 * anteil, reduceMotion ? 0 : t / 1000);
-			}
-			if (n === 100) {
-				ruhigAb = now;
-				ruhig();
 			}
 		} else {
 			// der Effekt beruhigt sich auf dem laufenden ersten Video
