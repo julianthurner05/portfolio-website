@@ -111,47 +111,59 @@
 			main {
 				position: relative;
 			}
-			/* ohne top bleibt er an seinem Platz im Fluss, also genau dort,
-			   wo der Text beginnt */
-			/* Sticky am Textbeginn, ohne Platz im Fluss zu nehmen. Der
-			   Versatz bringt die Versalhöhe von "Version" bündig mit dem
-			   Titel: Otto hat Versalhöhe 0.701 und Oberlänge 0.96 */
+			/* Sticky am Textbeginn, ohne Platz im Fluss zu nehmen. Die
+			   Oberkante des Buttons steht auf der Versalhöhe des Titels:
+			   bei der Otto liegt sie 0.299 Schriftgrößen unter der Zeile */
 			.fassungen {
 				position: sticky;
 				top: calc(var(--pad) + 7.6rem);
 				z-index: 5;
 				height: 0;
 				margin-right: var(--pad);
-				transform: translateY(calc(clamp(1.25rem, 2.3vw, 2rem) * 0.299 - 0.1893rem));
+				transform: translateY(calc(clamp(1.25rem, 2.3vw, 2rem) * 0.299));
 				display: flex;
 				justify-content: flex-end;
-				align-items: baseline;
-				gap: 0.5rem;
+				align-items: flex-start;
+			}
+			/* Button wie die Pills der Seite: Kontur, darin runde Knöpfe,
+			   die beim Darüberfahren schwarz werden */
+			.f-pill {
+				display: inline-flex;
+				align-items: center;
+				gap: 0.1em;
+				padding: 0.2em;
+				border: 1.5px solid var(--black);
+				border-radius: 999px;
+				background: var(--paper);
+				color: var(--black);
 				font-size: 0.8rem;
 				line-height: 1;
-				color: rgba(20, 20, 20, 0.45);
 			}
-			/* gleich breite Felder für ←, → und +, damit nichts springt */
-			.fassungen button {
-				width: 1.2em;
-				text-align: center;
+			/* gleich große Knöpfe für ←, → und +, damit nichts springt */
+			.f-pill button {
+				width: 1.75em;
+				height: 1.75em;
+				display: grid;
+				place-items: center;
 				border: 0;
+				border-radius: 50%;
 				background: none;
 				font: inherit;
 				color: inherit;
 				padding: 0;
 				cursor: pointer;
-				-webkit-text-stroke: 0 currentColor;
-				transition: -webkit-text-stroke-width 0.25s ease;
+				transition: background 0.2s ease, color 0.2s ease;
 			}
-			.fassungen button:hover {
-				-webkit-text-stroke-width: 0.45px;
+			.f-pill button:hover {
+				background: var(--black);
+				color: var(--paper);
 			}
-			.fassungen [hidden] {
+			.f-pill [hidden] {
 				display: none;
 			}
 			.f-stand {
-				font-size: 0.7rem;
+				padding: 0 0.5em;
+				white-space: nowrap;
 			}
 			body.im-papierkorb .new,
 			body.im-papierkorb .fassungen {
@@ -358,10 +370,12 @@
 				<input type="password" placeholder="Schlüssel" aria-label="Schlüssel für den gemeinsamen Speicher" />
 			</div>
 			<div class="fassungen" aria-label="Fassungen">
-				<button class="f-zurueck" type="button" aria-label="Ältere Fassung">←</button>
-				<span class="f-stand"></span>
-				<button class="f-vor" type="button" aria-label="Neuere Fassung">→</button>
-				<button class="f-neu" type="button" aria-label="Fassung sichern">+</button>
+				<div class="f-pill">
+					<button class="f-zurueck" type="button" aria-label="Ältere Version">←</button>
+					<span class="f-stand"></span>
+					<button class="f-vor" type="button" aria-label="Neuere Version">→</button>
+					<button class="f-neu" type="button" aria-label="Neue Version">+</button>
+				</div>
 			</div>
 			<article class="sheet">
 				<div class="title" contenteditable="plaintext-only"></div>
@@ -968,15 +982,25 @@
 				if (el) umbenennen(el, p);
 			});
 
+			// Eingaben gehen in die gerade angezeigte Version: den aktuellen
+			// Text oder eine ältere Fassung
 			titleEl.addEventListener("input", () => {
-				cur().title = textOf(titleEl).replace(/\n/g, " ");
+				const titel = textOf(titleEl).replace(/\n/g, " ");
+				if (fIndex !== null) {
+					const v = cur().v[fIndex];
+					v.title = titel;
+					document.title = labelFor(v) + " – Version " + (fIndex + 1);
+					queueSave();
+					return;
+				}
+				cur().title = titel;
 				const b = barEl.querySelector(".doc.active .open");
 				if (b) b.textContent = labelFor(cur());
 				document.title = labelFor(cur()) + " – Schreiben";
 				queueSave();
 			});
 			bodyEl.addEventListener("input", () => {
-				cur().body = textOf(bodyEl);
+				(fIndex !== null ? cur().v[fIndex] : cur()).body = textOf(bodyEl);
 				queueSave();
 				scrollAnpassen();
 			});
@@ -1082,8 +1106,8 @@
 			};
 			const fassungZeigen = () => {
 				const v = cur().v[fIndex];
-				titleEl.contentEditable = "false";
-				bodyEl.contentEditable = "false";
+				titleEl.contentEditable = "plaintext-only";
+				bodyEl.contentEditable = "plaintext-only";
 				titleEl.textContent = v.title;
 				bodyEl.textContent = v.body;
 				document.title = labelFor(v) + " – Version " + (fIndex + 1);
