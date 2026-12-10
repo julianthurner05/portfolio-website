@@ -1,5 +1,51 @@
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+// Safari (WebKit, auch alle Browser auf dem iPhone) zeichnet große Ebenen
+// wie das Bildband eines Sliders nur in Kacheln nahe am Sichtbaren. Läuft
+// eine Bewegung allein auf der Grafikeinheit, malt es die nachrückenden
+// Kacheln zu spät: am vorderen Rand fehlt ein Streifen, man sieht die
+// Hintergrundfarbe. Dort bewegen wir Slider und Projektwechsel deshalb Bild
+// für Bild per Script (bildFuerBild), dann ist jedes Bild fertig gemalt
+const webkit = /^Apple/.test(navigator.vendor || "");
+// CSS-Kurve cubic-bezier(x1, y1, x2, y2) als Funktion 0…1 → 0…1
+const kurve = (x1, y1, x2, y2) => {
+	const b = (a1, a2, t) => 3 * a1 * t * (1 - t) * (1 - t) + 3 * a2 * t * t * (1 - t) + t * t * t;
+	return (x) => {
+		if (x <= 0) return 0;
+		if (x >= 1) return 1;
+		let lo = 0;
+		let hi = 1;
+		let t = x;
+		for (let k = 0; k < 24; k++) {
+			const bx = b(x1, x2, t);
+			if (Math.abs(bx - x) < 1e-5) break;
+			if (bx < x) lo = t;
+			else hi = t;
+			t = (lo + hi) / 2;
+		}
+		return b(y1, y2, t);
+	};
+};
+// ruft schritt(0…1 nach der Kurve) jedes Bild auf, bis dauer um ist; gibt
+// eine Funktion zum Abbrechen zurück
+const bildFuerBild = (dauer, ease, schritt, fertig) => {
+	const t0 = performance.now();
+	let id = 0;
+	let aus = false;
+	const lauf = (now) => {
+		if (aus) return;
+		const k = Math.min(1, (now - t0) / dauer);
+		schritt(ease(k));
+		if (k < 1) id = requestAnimationFrame(lauf);
+		else fertig?.();
+	};
+	id = requestAnimationFrame(lauf);
+	return () => {
+		aus = true;
+		cancelAnimationFrame(id);
+	};
+};
+
 // Zwischenspeicher für die Videos (sw.js): einmal geladen, bleiben sie
 // über Seitenwechsel und Besuche hinweg da (Safari lädt sie sonst jedes
 // Mal neu)
@@ -518,7 +564,29 @@ for (const sl of document.querySelectorAll(".slider")) {
 		slides.insertBefore(last, slides.firstChild);
 	}
 	let i = n > 1 ? 1 : 0;
+	// in Safari Bild für Bild (siehe oben), sonst als CSS-Übergang
+	const SLIDE_KURVE = kurve(0.33, 1, 0.36, 1);
+	let fahrtAus = null;
 	const set = (anim) => {
+		fahrtAus?.();
+		fahrtAus = null;
+		if (anim && webkit) {
+			const w = slides.clientWidth || 1;
+			const von = new DOMMatrixReadOnly(getComputedStyle(slides).transform).m41 || 0;
+			const bis = -i * w;
+			slides.style.transition = "none";
+			fahrtAus = bildFuerBild(
+				700,
+				SLIDE_KURVE,
+				(e) => (slides.style.transform = `translateX(${von + (bis - von) * e}px)`),
+				() => {
+					fahrtAus = null;
+					slides.style.transform = `translateX(-${i * 100}%)`;
+					slides.dispatchEvent(new Event("transitionend"));
+				}
+			);
+			return;
+		}
 		slides.style.transition = anim ? "" : "none";
 		slides.style.transform = `translateX(-${i * 100}%)`;
 		if (!anim) void slides.offsetWidth;
@@ -654,6 +722,8 @@ for (const sl of document.querySelectorAll(".slider")) {
 	sl.step = go;
 	sl.drag = (dx) => {
 		if (n < 2 || busy || reduceMotion) return false;
+		fahrtAus?.();
+		fahrtAus = null;
 		const w = slides.clientWidth || 1;
 		slides.style.transition = "none";
 		slides.style.transform = `translateX(${-i * w + Math.max(-w, Math.min(w, dx))}px)`;
@@ -1156,6 +1226,7 @@ if (cBar) {
 	// Geste antwortet und weich ausläuft
 	const DUR = reduceMotion ? 0 : 750;
 	const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
+	const DECK_KURVE = kurve(0.22, 1, 0.36, 1);
 	let cur = Math.max(0, heroes.findIndex((h) => "#" + h.id === location.hash));
 	let moving = false;
 
@@ -1528,13 +1599,18 @@ if (cBar) {
 		const to = heroes[next];
 		closeInfo(from);
 		moving = true;
+		let fahrtAus = null;
 		const done = () => {
+			fahrtAus?.();
 			cur = next;
 			to.classList.remove("is-moving");
 			mark();
 			for (const a of [...from.getAnimations(), ...to.getAnimations()]) {
 				if (a.id === "deck") a.cancel();
 			}
+			// in Safari standen die Lagen direkt am Element (Bild für Bild)
+			from.style.transform = "";
+			to.style.transform = "";
 			moving = false;
 			if (heroes[cur].id) history.replaceState(null, "", "#" + heroes[cur].id);
 		};
@@ -1546,17 +1622,32 @@ if (cBar) {
 		// das kommende Projekt spielt sein Video schon beim Hereinfahren
 		to.querySelector(".slider")?.syncVideos?.();
 		if (!DUR) return done();
-		const opts = { duration: DUR, easing: EASE, fill: "forwards", id: "deck" };
-		from.animate([{ transform: "translateY(0)" }, { transform: `translateY(${-dir * 100}%)` }], opts);
-		const a = to.animate([{ transform: `translateY(${dir * 100}%)` }, { transform: "translateY(0)" }], opts);
-		// Rückfall, falls der Browser das Ende nicht meldet (gedrosselter Tab)
 		let finished = false;
 		const finish = () => {
 			if (finished) return;
 			finished = true;
 			done();
 		};
-		a.onfinish = finish;
+		if (webkit) {
+			// Safari: Bild für Bild (siehe ganz oben), sonst fehlt beim
+			// hereinfahrenden Projekt unten ein Streifen
+			to.style.transform = `translateY(${dir * 100}%)`;
+			fahrtAus = bildFuerBild(
+				DUR,
+				DECK_KURVE,
+				(e) => {
+					from.style.transform = `translateY(${-dir * 100 * e}%)`;
+					to.style.transform = `translateY(${dir * 100 * (1 - e)}%)`;
+				},
+				finish
+			);
+		} else {
+			const opts = { duration: DUR, easing: EASE, fill: "forwards", id: "deck" };
+			from.animate([{ transform: "translateY(0)" }, { transform: `translateY(${-dir * 100}%)` }], opts);
+			const a = to.animate([{ transform: `translateY(${dir * 100}%)` }, { transform: "translateY(0)" }], opts);
+			a.onfinish = finish;
+		}
+		// Rückfall, falls der Browser das Ende nicht meldet (gedrosselter Tab)
 		setTimeout(finish, DUR + 150);
 	};
 
