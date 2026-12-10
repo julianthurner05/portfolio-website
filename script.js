@@ -2450,7 +2450,7 @@ const statusleiste = (() => {
 // stärker). Ist alles da, dreht sich der Effekt heraus, die Zahl blendet
 // aus, und das Ladebild blendet dabei direkt auf die fertige Seite über
 // (auf der Design-Seite läuft darunter schon das erste Video).
-// Beim ersten Besuch je Sitzung zählt es mindestens 6 s lang hoch, auch
+// Beim ersten Besuch je Sitzung zählt es mindestens 5 s lang hoch, auch
 // wenn schon alles da ist: die Animation soll man sehen. Dabei nie
 // gleichmäßig, sondern in Schüben, und dazwischen bleibt die Zahl bei
 // jedes Mal anderen, ungleich verteilten Zahlen stehen (takt); nach
@@ -2504,7 +2504,7 @@ const statusleiste = (() => {
 		erst = !sessionStorage.getItem("lader");
 		sessionStorage.setItem("lader", "1");
 	} catch {}
-	const MIN = reduceMotion ? 0 : erst ? 6000 : 500;
+	const MIN = reduceMotion ? 0 : erst ? 5000 : 500;
 	const MAX = 15000;
 	const RUHE = reduceMotion ? 0 : 2000; // ms, bis sich der Effekt herausgedreht hat
 	const DREH_ZAHL = 0.15; // Anteil der Drehung bei der Zahl (das Bild darunter: voll)
