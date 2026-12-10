@@ -306,7 +306,8 @@ html.bars body:has(main.deck) .topbar {
 body:has(main.deck) .cinema-bar {
 	bottom: calc(var(--pad) - 9.5px + env(safe-area-inset-bottom));
 }
-body:has(main.deck) .cinema-close {
+body:has(main.deck) .cinema-close,
+body:has(main.deck) .cinema-voll {
 	top: max(var(--pad), env(safe-area-inset-top));
 }
 /* Kino-Elemente außerhalb des Kinos ganz weg (nicht nur durchsichtig),
@@ -377,6 +378,45 @@ body.cinema .cinema-360.on {
 }
 body.cinema .rundblick-tipp.zeigen {
 	opacity: 1;
+}
+/* Vollbild beim 360-Grad-Film (script.js, rundblick): zwei Pfeile schräg
+   nach außen (rechts oben, links unten), die Striche so kräftig wie die
+   des Kreuzes, links daneben. Das Kreuz ist 3,12rem
+   breit (2rem Schrift: Zeichen 0,56em, links und rechts je 0,5em Rand);
+   der Knopf reicht ein Stück in diesen Rand, so stehen die beiden Zeichen
+   20 px auseinander. Außerhalb des 360-Grad-Films ganz weg */
+.cinema-voll {
+	--zeichen: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M9.5 2H14v4.5M14 2L9.5 6.5M6.5 14H2V9.5M2 14l4.5-4.5' fill='none' stroke='%23000' stroke-width='2'/%3E%3C/svg%3E");
+	position: fixed;
+	top: var(--pad);
+	right: calc(var(--pad) + 2.66rem);
+	z-index: 35;
+	width: 32px;
+	height: 3.2rem;
+	border: 0;
+	padding: 0;
+	background: none;
+	color: #fff;
+	opacity: 0;
+	visibility: hidden;
+	pointer-events: none;
+	transition: opacity 0.8s ease, visibility 0s 0.8s;
+}
+.cinema-voll::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	/* das × steht 1,6 px unter der Mitte seiner Fläche */
+	translate: 0 0.1rem;
+	background: currentColor;
+	-webkit-mask: var(--zeichen) center / 16px 16px no-repeat;
+	mask: var(--zeichen) center / 16px 16px no-repeat;
+}
+body.cinema .cinema-voll.on {
+	opacity: 1;
+	visibility: visible;
+	pointer-events: auto;
+	transition: opacity 0.3s ease, visibility 0s;
 }
 /* aktuelles und kommendes Projekt sind feste Grafikebenen: nichts wird
    erst beim Losfahren umgebaut (verhindert Flackern der Titelzeile) */
@@ -1683,13 +1723,27 @@ body.cinema .cinema-close {
 	transition: opacity 0.3s ease;
 }
 body.cinema.kino-ruhig .cinema-bar,
-body.cinema.kino-ruhig .cinema-close {
+body.cinema.kino-ruhig .cinema-close,
+body.cinema.kino-ruhig .cinema-voll.on {
 	opacity: 0;
 	pointer-events: none;
 	transition-duration: 0.8s;
 }
 body.kino-ruhig #cursor,
 body.kino-ruhig #cursor-ring {
+	opacity: 0 !important;
+}
+/* Vollbild beim 360-Grad-Film (script.js, .kino-voll): Leiste, Kreuz und
+   Zeiger bleiben weg, auch beim Ziehen; Escape oder am Handy ein Tipp
+   holt sie zurück */
+body.cinema.kino-voll .cinema-bar,
+body.cinema.kino-voll .cinema-close,
+body.cinema.kino-voll .cinema-voll.on {
+	opacity: 0;
+	pointer-events: none;
+}
+body.kino-voll #cursor,
+body.kino-voll #cursor-ring {
 	opacity: 0 !important;
 }
 

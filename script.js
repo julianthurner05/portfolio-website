@@ -544,6 +544,12 @@ if (dot && ring && matchMedia("(pointer: fine)").matches) {
 		},
 		{ capture: true, passive: true }
 	);
+	// ebenso nach dem Wechsel ins Vollbild und zurück (360-Grad-Film)
+	for (const t of ["fullscreenchange", "webkitfullscreenchange"]) {
+		document.addEventListener(t, () => {
+			for (const ms of [0, 150, 500, 1000]) setTimeout(zeigerAus, ms);
+		});
+	}
 	if (!reduceMotion) {
 		(function follow() {
 			dx += (px - dx) * 0.4;
@@ -1464,6 +1470,10 @@ const rundblick = (() => {
 	let py = 0;
 	let pt = 0;
 	let zwei = null;
+	// Vollbild (vollAn/vollAus unten); darin führt am Handy ein kurzer Tipp
+	// ohne Ziehen wieder heraus
+	let voll = false;
+	let antippen = null;
 	const abstand = () => {
 		const [p, q] = [...finger.values()];
 		return Math.max(1, Math.hypot(p[0] - q[0], p[1] - q[1]));
@@ -1475,6 +1485,12 @@ const rundblick = (() => {
 		} catch {}
 		finger.set(e.pointerId, [e.clientX, e.clientY]);
 		tippWeg();
+		// ein Finger (keine Maus) im Vollbild: vielleicht ein Tipp zum
+		// Herausgehen. Lief der Blick noch nach, hält ihn der Tipp nur an
+		antippen =
+			voll && e.pointerType !== "mouse" && finger.size === 1 && !vx && !vy
+				? { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp }
+				: null;
 		vx = vy = 0;
 		if (finger.size >= 2) {
 			ziehen = false;
@@ -1488,6 +1504,7 @@ const rundblick = (() => {
 	});
 	cv.addEventListener("pointermove", (e) => {
 		if (!finger.has(e.pointerId)) return;
+		if (antippen && Math.hypot(e.clientX - antippen.x, e.clientY - antippen.y) > 10) antippen = null;
 		finger.set(e.pointerId, [e.clientX, e.clientY]);
 		if (zwei && finger.size >= 2) {
 			zoom = klemmZoom((zwei.z * zwei.d) / abstand());
@@ -1511,6 +1528,8 @@ const rundblick = (() => {
 	});
 	const los = (e) => {
 		if (!finger.delete(e.pointerId)) return;
+		const getippt = antippen;
+		antippen = null;
 		if (finger.size < 2) zwei = null;
 		if (finger.size === 1) {
 			// mit dem verbliebenen Finger weiterziehen
@@ -1522,6 +1541,11 @@ const rundblick = (() => {
 			ziehen = false;
 			// stand der Finger zuletzt still, kein Nachlauf
 			if (e.timeStamp - pt > 80) vx = vy = 0;
+			// kurz getippt, nicht gezogen: aus dem Vollbild
+			if (getippt && e.type === "pointerup" && getippt.id === e.pointerId && e.timeStamp - getippt.t < 400) {
+				klickWeg = performance.now();
+				vollAus();
+			}
 		}
 	};
 	cv.addEventListener("pointerup", los);
@@ -1556,6 +1580,92 @@ const rundblick = (() => {
 		tippWeg();
 	});
 
+	// Vollbild (Knopf links neben dem Kreuz): nur noch der Film; Leiste,
+	// Kreuz und Zeiger bleiben weg, auch beim Ziehen. Wo der Browser es
+	// kann, als echtes Vollbild (am iPhone nicht, da bleibt es bei der
+	// Seite ohne Leiste und Kreuz). Zurück mit Escape, am Handy mit einem Tipp
+	const vollKnopf = document.createElement("button");
+	vollKnopf.type = "button";
+	vollKnopf.className = "cinema-voll";
+	vollKnopf.setAttribute("aria-label", "Vollbild");
+	const kreuz = document.querySelector(".cinema-close");
+	if (kreuz) kreuz.before(vollKnopf);
+	else document.body.appendChild(vollKnopf);
+	const seite = document.documentElement;
+	const echtesVoll = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+	let echt = false; // das echte Vollbild kam von hier
+	let vollEnde = 0;
+	let klickWeg = 0;
+	const vollAn = () => {
+		if (voll || !video) return;
+		voll = true;
+		document.body.classList.add("kino-voll");
+		vollKnopf.blur();
+		const holen = seite.requestFullscreen || seite.webkitRequestFullscreen;
+		if (holen && !echtesVoll()) {
+			try {
+				echt = true;
+				holen.call(seite)?.catch?.(() => (echt = false));
+			} catch {
+				echt = false;
+			}
+		}
+		// am Handy sagt ein kurzer Hinweis, wie man wieder herauskommt
+		clearTimeout(tippT);
+		if (matchMedia("(pointer: coarse)").matches) {
+			tipp.textContent = "Tippen zum Verlassen";
+			tipp.classList.add("zeigen");
+			tippT = setTimeout(tippWeg, 2500);
+		} else tippWeg();
+	};
+	const vollAus = (wecken = true) => {
+		if (!voll) return;
+		voll = false;
+		antippen = null;
+		vollEnde = performance.now();
+		document.body.classList.remove("kino-voll");
+		if (echt && echtesVoll()) {
+			const gehen = document.exitFullscreen || document.webkitExitFullscreen;
+			try {
+				gehen?.call(document)?.catch?.(() => {});
+			} catch {}
+		}
+		echt = false;
+		tippWeg();
+		// Leiste und Kreuz gleich wieder zeigen
+		if (wecken) kinoWach();
+	};
+	vollKnopf.addEventListener("click", vollAn);
+	// das echte Vollbild anders beendet (Escape, Taste des Browsers)
+	const vollWechsel = () => {
+		if (voll && echt && !echtesVoll()) vollAus();
+	};
+	document.addEventListener("fullscreenchange", vollWechsel);
+	document.addEventListener("webkitfullscreenchange", vollWechsel);
+	// Escape führt nur aus dem Vollbild, der Film bleibt offen (auch wenn
+	// der Browser die Taste nach dem Ende seines Vollbilds noch schickt)
+	addEventListener(
+		"keydown",
+		(e) => {
+			if (e.key !== "Escape" || (!voll && performance.now() - vollEnde > 500)) return;
+			e.preventDefault();
+			e.stopImmediatePropagation();
+			vollAus();
+		},
+		true
+	);
+	// den Klick, den das Handy nach dem Tipp noch schickt, nicht auf das
+	// wieder sichtbare Kreuz durchlassen
+	addEventListener(
+		"click",
+		(e) => {
+			if (performance.now() - klickWeg > 500) return;
+			e.preventDefault();
+			e.stopImmediatePropagation();
+		},
+		true
+	);
+
 	return {
 		an(v) {
 			video = v;
@@ -1573,6 +1683,8 @@ const rundblick = (() => {
 			cancelAnimationFrame(raf);
 			zuletzt = 0;
 			raf = requestAnimationFrame(schleife);
+			vollKnopf.classList.add("on");
+			tipp.textContent = "Ziehen zum Umsehen";
 			clearTimeout(tippT);
 			tippT = setTimeout(() => {
 				tipp.classList.add("zeigen");
@@ -1581,6 +1693,8 @@ const rundblick = (() => {
 		},
 		aus() {
 			if (!video) return;
+			vollAus(false);
+			vollKnopf.classList.remove("on");
 			video = null;
 			finger.clear();
 			ziehen = false;
@@ -1631,7 +1745,7 @@ const kinoWach = () => {
 	if (!cinemaVideo) return;
 	kinoRuheT = setTimeout(() => {
 		if (!cinemaVideo) return;
-		if (cinemaVideo.paused || document.querySelector(".cinema-bar:hover, .cinema-close:hover")) return kinoWach();
+		if (cinemaVideo.paused || document.querySelector(".cinema-bar:hover, .cinema-close:hover, .cinema-voll:hover")) return kinoWach();
 		document.body.classList.add("kino-ruhig");
 	}, 3000);
 };
