@@ -236,21 +236,13 @@ async function serveFilm(request, env, url) {
 	headers.set("content-length", String(end - start + 1));
 	if (request.method === "HEAD") return new Response(null, { status: 206, headers });
 
-	const s = await stueck(k);
-	if (!s) return new Response("Stück fehlt", { status: 502 });
+	// Das ganze Stück holen und den Ausschnitt daraus schicken, mit fester
+	// Länge. Früher lief jedes Datenpaket durch JavaScript (TransformStream);
+	// dabei brach die Antwort mitunter mittendrin ab (vermutlich die
+	// Rechenzeit-Grenze), ohne dass der Browser es merkte
+	const buf = await env.FILME.get(`${name}/${k}`, { type: "arrayBuffer", cacheTtl: 86400 });
+	if (!buf) return new Response("Stück fehlt", { status: 502 });
 	const from = start - k * chunk;
-	const to = end - k * chunk;
-	let pos = 0;
-	const { readable, writable } = new TransformStream({
-		transform(c, ctrl) {
-			const a = pos;
-			const b = pos + c.byteLength;
-			pos = b;
-			if (b <= from) return;
-			ctrl.enqueue(c.subarray(Math.max(0, from - a), Math.min(c.byteLength, to + 1 - a)));
-			if (b > to) ctrl.terminate();
-		},
-	});
-	s.pipeTo(writable).catch(() => {});
-	return new Response(readable, { status: 206, headers });
+	if (from + (end - start + 1) > buf.byteLength) return new Response("Stück zu kurz", { status: 502 });
+	return new Response(new Uint8Array(buf, from, end - start + 1), { status: 206, headers });
 }
