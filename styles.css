@@ -1002,8 +1002,8 @@ html.lagen .slide-nav {
    einzige Zeichnung (SVG als Maske, gefärbt mit der Schriftfarbe): so
    sitzt der Strich in jedem Browser genau mittig zur Spitze — zwei
    getrennt gezeichnete Teile runden verschieden auf ganze Bildpunkte.
-   Am Handy eine kleinere Zeichnung mit derselben Strichstärke. Beim
-   Hover rücken sie ein Stück in ihre Richtung */
+   Am Handy eine kleinere, kürzere Zeichnung mit derselben Strichstärke,
+   weiter außen. Beim Hover rücken sie ein Stück in ihre Richtung */
 .slide-nav {
 	position: absolute;
 	top: calc(50% - 27px);
@@ -1033,20 +1033,30 @@ html.lagen .slide-nav {
 .slide-nav.prev::before {
 	scale: -1 1;
 }
-@media (max-width: 760px) {
-	.slide-nav::before {
-		--pfeil: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='21' height='12' viewBox='0 0 21 12'%3E%3Cpath d='M0 6H19.75M14.75 1l5 5-5 5' fill='none' stroke='%23000' stroke-width='1.5'/%3E%3C/svg%3E");
-		left: 16px;
-		top: 21px;
-		width: 21px;
-		height: 12px;
-	}
-}
 .slide-nav.prev {
 	left: var(--pad);
 }
 .slide-nav.next {
 	right: var(--pad);
+}
+/* am Handy kürzer und weiter außen: die Zeichnung sitzt mittig im
+   Knopf, ihre Spitze 19,7 px vom Knopfrand (19,5 + 13,75 + 1,06 für die
+   spitze Ecke) — so steht die Spitze genau auf dem Seitenrand, wie Titel
+   und Menü */
+@media (max-width: 760px) {
+	.slide-nav::before {
+		--pfeil: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='15' height='12' viewBox='0 0 15 12'%3E%3Cpath d='M0 6H13.75M8.75 1l5 5-5 5' fill='none' stroke='%23000' stroke-width='1.5'/%3E%3C/svg%3E");
+		left: 19.5px;
+		top: 21px;
+		width: 15px;
+		height: 12px;
+	}
+	.slide-nav.prev {
+		left: calc(max(var(--pad), env(safe-area-inset-left)) - 19.7px);
+	}
+	.slide-nav.next {
+		right: calc(max(var(--pad), env(safe-area-inset-right)) - 19.7px);
+	}
 }
 @media (hover: hover) {
 	.slide-nav.prev:hover {
