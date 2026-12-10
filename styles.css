@@ -960,6 +960,39 @@ body.cinema .cinema-stage .lens-canvas {
 .work-frame:not(.lens-ready) > .lens-canvas {
 	opacity: 0;
 }
+/* Safari bei sehr großen Fenstern (script.js setzt html.lagen und
+   --lage): Grafikebenen über 2048 Punkte (iPhone/iPad: 1280) zerlegt
+   Safari in Kacheln und malt bei einer Fahrt vorab nur die Kacheln der
+   ersten 100 ms — vom hereinfahrenden Projekt war dann nur ein Streifen
+   zu sehen. Die großen Flächen liegen deshalb verkleinert in eigenen
+   Ebenen und werden per transform auf volle Größe gezogen: jede bleibt
+   so am Stück und ist beim Losfahren ganz gemalt. Bilder zeigt dann
+   ganz die Effekt-Leinwand (wie bei Videos); das Original bleibt nur
+   für den Bildausschnitt stehen. Bilder (2560 px) und Videos (1080p)
+   verlieren dabei nichts. Titelzeile und Pfeile bekommen eigene kleine
+   Ebenen, statt in einer breiten mitzufahren */
+html.lensgl.lagen .work-frame.lens-ready:not(.lens-raw) > img {
+	visibility: hidden;
+}
+html.lagen .lens-canvas,
+html.lagen .slider::before {
+	width: calc(100% / var(--lage));
+	height: calc(100% / var(--lage));
+	transform: scale(var(--lage));
+	transform-origin: 0 0;
+	will-change: transform;
+}
+html.lagen .slider::before {
+	background:
+		linear-gradient(to bottom, rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0) calc((var(--sb, 0px) + env(safe-area-inset-top) + 8rem) / var(--lage))),
+		linear-gradient(to top, rgba(0, 0, 0, 0.36), rgba(0, 0, 0, 0) calc((clamp(9rem, 30svh, 17rem) + var(--below, 0px)) / var(--lage)));
+}
+html.lagen .hero h1,
+html.lagen .hero .more,
+html.lagen .film-btn,
+html.lagen .slide-nav {
+	will-change: transform;
+}
 /* Pfeile aus feinen Linien (1,5 px). Schaft und Spitze sind eine
    einzige Zeichnung (SVG als Maske, gefärbt mit der Schriftfarbe): so
    sitzt der Strich in jedem Browser genau mittig zur Spitze — zwei

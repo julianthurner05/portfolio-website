@@ -639,6 +639,37 @@ const applyOrientation = (initial) => {
 applyOrientation(true);
 portraitMQ.addEventListener("change", () => applyOrientation(false));
 
+// Safari bei sehr großen Fenstern: Grafikebenen über 2048 Punkte (iPhone
+// und iPad: 1280) zerlegt es in Kacheln und malt bei einer Fahrt vorab nur
+// die Kacheln der ersten 100 ms — der Rest kam zu spät, vom hereinfahrenden
+// Projekt war nur ein Streifen zu sehen. Dann liegen die großen Flächen
+// verkleinert in eigenen Ebenen (styles.css, html.lagen); --lage ist der
+// Faktor, um den sie wieder auf volle Größe gezogen werden. Bilder zeigt
+// dann ganz die Effekt-Leinwand (siehe Linse), das Original bleibt
+// unsichtbar — es bestimmt nur weiter den Bildausschnitt
+(() => {
+	const teile = document.querySelectorAll(".slider, .work-frame");
+	if (!teile.length || navigator.vendor !== "Apple Computer, Inc.") return;
+	// mit etwas Abstand zur Grenze (Bruchteile von Punkten zählen mit)
+	const grenze = navigator.maxTouchPoints > 0 ? 1000 : 2000;
+	const root = document.documentElement;
+	const messen = () => {
+		// der Bildrahmen kann größer sein als das Projekt (Videos 16:9)
+		let m = 0;
+		for (const el of teile) m = Math.max(m, el.clientWidth, el.clientHeight);
+		const s = m / grenze;
+		if (s > 1) root.style.setProperty("--lage", String(Math.ceil(s * 1000) / 1000));
+		if (s > 1 === root.classList.contains("lagen")) return;
+		root.classList.toggle("lagen", s > 1);
+		dispatchEvent(new Event("lagenwechsel"));
+	};
+	messen();
+	if (window.ResizeObserver) {
+		const ro = new ResizeObserver(messen);
+		for (const el of teile) ro.observe(el);
+	} else addEventListener("resize", messen);
+})();
+
 // Galerie-Karussell: endlos in beide Richtungen, per Klonen an
 // beiden Enden ohne Rücklauf-Sprung; Videos spielen nur sichtbar
 for (const sl of document.querySelectorAll(".slider")) {
@@ -1052,7 +1083,9 @@ for (const sl of document.querySelectorAll(".slider")) {
 			glc.height = RH;
 		}
 		gl.viewport(0, 0, RW, RH);
-		gl.uniform1f(uSolid, isVid ? 1 : 0);
+		// in Safari bei sehr großen Fenstern deckt die Leinwand auch bei
+		// Bildern ganz (html.lagen, siehe oben)
+		gl.uniform1f(uSolid, isVid || document.documentElement.classList.contains("lagen") ? 1 : 0);
 		gl.uniform2f(uCrop, ma > fa ? fa / ma : 1, ma > fa ? 1 : ma / fa);
 		gl.uniform2f(uPx, 1 / W, 1 / H);
 		gl.uniform1f(uAspect, fa);
@@ -1180,10 +1213,12 @@ for (const sl of document.querySelectorAll(".slider")) {
 		frameCb(tick);
 	}
 	let resizeT = 0;
-	addEventListener("resize", () => {
+	const neu = () => {
 		clearTimeout(resizeT);
 		resizeT = setTimeout(() => frames.forEach((f) => (f.redraw ? f.redraw() : render(f))), 150);
-	});
+	};
+	addEventListener("resize", neu);
+	addEventListener("lagenwechsel", neu);
 	document.documentElement.classList.add("lensgl");
 })();
 
