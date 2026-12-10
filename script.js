@@ -1767,7 +1767,9 @@ if (cBar) {
 // Weiterblättern. Solange zählt der Stand in voller Breite bis 100 %, und
 // über der Zahl liegt eine extreme Fassung des Rand-Effekts (eigener
 // Shader, gleicher Aufbau wie der der Seite, nur überall und viel
-// stärker). Ist alles da, blendet das Ladebild aus.
+// stärker). Ist alles da, dreht sich der Effekt heraus, die Zahl blendet
+// aus — auf der Design-Seite auf das laufende erste Video, das die Seite
+// darunter genauso zeigt — und das Ladebild geht weg.
 // Beim ersten Besuch je Sitzung dauert es mindestens 1,5 s, damit es
 // nicht nur aufblitzt; nach spätestens 15 s geht es auf jeden Fall auf
 // (dann dreht sich an noch ladenden Videos der kleine Ladering). Ist es
@@ -1792,7 +1794,7 @@ if (cBar) {
 	} catch {}
 	const MIN = reduceMotion ? 0 : erst ? 1500 : 500;
 	const MAX = 15000;
-	const HALT = 300; // ms steht die 100, dann blendet es aus
+	const RUHE = reduceMotion ? 0 : 1000; // ms, bis sich der Effekt herausgedreht hat
 
 	// --- Bild: eigener WebGL-Kontext für die ganze Fläche ---
 	const gl = cv.getContext("webgl", { antialias: false, alpha: false });
@@ -1851,7 +1853,7 @@ if (cBar) {
 				float spin = mix(0.006, 0.25, amt);
 				float smear = mix(0.015, 0.15, amt);
 				float blur = mix(12.0, stark, amt);
-				float c = mix(0.006, 0.095, amt) * k;
+				float c = mix(0.006, 0.06, amt) * k;
 				vec2 P = rot(vec2(p.x * aspect, p.y), twist * k);
 				vec3 col = rgb(back(P), c);
 				if (k > 0.0) {
@@ -1976,7 +1978,10 @@ if (cBar) {
 		document.fonts.load('400 100px "Neue Montreal"').then(da, da);
 		setTimeout(da, 1000);
 	}
-	const zeichneZahl = (text) => {
+	// deckkraft: die Zahl blendet beim Herausdrehen aus; darunter liegt
+	// dann auf der Design-Seite das laufende erste Video (wie die Seite es
+	// zeigt, randvoll)
+	const zeichneZahl = (text, deckkraft = 1, unter = null) => {
 		const W = el.clientWidth;
 		const H = el.clientHeight;
 		// halbe Auflösung genügt, der Effekt verwischt ohnehin
@@ -1990,8 +1995,16 @@ if (cBar) {
 		// Mitte, wo der Effekt schwächer ist (unten am Rand verschwimmt sie
 		// am Handy ganz)
 		const links = (parseFloat(getComputedStyle(zahlEl).left) || 0) * 0.5;
+		zx.globalAlpha = 1;
 		zx.fillStyle = "#141414";
 		zx.fillRect(0, 0, w, h);
+		const uw = unter?.videoWidth || unter?.naturalWidth || 0;
+		const uh = unter?.videoHeight || unter?.naturalHeight || 0;
+		if (uw && uh && (unter.tagName !== "VIDEO" || unter.readyState >= 2)) {
+			const f = Math.max(w / uw, h / uh);
+			zx.drawImage(unter, (w - uw * f) / 2, (h - uh * f) / 2, uw * f, uh * f);
+		}
+		zx.globalAlpha = Math.max(0, Math.min(1, deckkraft));
 		// Ziffern in gleich breiten Feldern (wie tabular-nums), eng gesetzt
 		// (-0.05em) und das Prozentzeichen mit kleinem Abstand: zweistellig
 		// füllt die Zahl die Breite, die 100 wird so weit kleiner, dass sie passt
@@ -2016,8 +2029,12 @@ if (cBar) {
 		}
 		zx.textAlign = "left";
 		zx.fillText("%", x + 4 * s, grund);
+		zx.globalAlpha = 1;
 		nimm(zahlBild, w, h);
 	};
+	// das erste Bild bzw. Video des sichtbaren Projekts (fürs Herausdrehen)
+	const erstes = () =>
+		deck?.querySelector(".hero.is-current .slider")?.activeFigure?.()?.querySelector("img, video");
 
 	// ein Bild laden (landet so im Browser-Cache)
 	const bildLaden = (url) =>
@@ -2162,19 +2179,38 @@ if (cBar) {
 				ruhigAb = now;
 				ruhig();
 			}
-		} else if (now - ruhigAb > HALT) {
-			return auf();
 		}
+		// fertig: der Effekt dreht sich heraus (bis zur Stärke der Seite),
+		// die Zahl blendet dabei aus. Auf der Design-Seite liegt darunter das
+		// laufende erste Video, das die Seite darunter genauso zeigt — erst
+		// danach geht das Ladebild weg. Auf Musik und Text blendet es schon
+		// während des Herausdrehens aus
+		const k = ruhigAb ? (RUHE ? Math.min(1, (now - ruhigAb) / RUHE) : 1) : 0;
+		if (ruhigAb && !el.classList.contains("auf") && k >= (deck ? 1 : 0.5)) auf();
+		if (!el.isConnected || (ruhigAb && k >= 1 && !prog)) return;
 		if (prog && schriftDa) {
-			// neu zeichnen, wenn sich die Zahl oder die Fläche ändert; der
-			// Effekt läuft jedes Bild, sein Wirbel schwingt dabei langsam
-			const jetzt = `${zahl} ${el.clientWidth}x${el.clientHeight}`;
-			if (jetzt !== gezeichnet) {
-				gezeichnet = jetzt;
-				zeichneZahl(String(zahl));
+			const amt = 1 - (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
+			if (ruhigAb) {
+				const m = deck ? erstes() : null;
+				const deckkraft = 1 - k * 2.5;
+				// ist die Zahl weg, direkt das Video (volle Auflösung: zum Schluss
+				// ist es scharf wie auf der Seite)
+				if (deckkraft > 0 || !m) zeichneZahl(String(zahl), deckkraft, m);
+				else if (m.tagName === "VIDEO" ? m.readyState >= 2 : m.complete && m.naturalWidth) {
+					nimm(m, m.videoWidth || m.naturalWidth, m.videoHeight || m.naturalHeight);
+				}
+			} else {
+				// neu zeichnen, wenn sich die Zahl oder die Fläche ändert; der
+				// Effekt läuft jedes Bild, sein Wirbel schwingt dabei langsam
+				const jetzt = `${zahl} ${el.clientWidth}x${el.clientHeight}`;
+				if (jetzt !== gezeichnet) {
+					gezeichnet = jetzt;
+					zeichneZahl(String(zahl));
+				}
 			}
-			zeichneBild(1, 1, reduceMotion ? 0 : t / 1000);
+			zeichneBild(amt, 1, reduceMotion ? 0 : t / 1000);
 		}
+		if (ruhigAb && k >= 1) return;
 		requestAnimationFrame(schritt);
 	};
 	const ruhig = () => {

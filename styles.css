@@ -983,7 +983,9 @@ body.cinema.film-laedt::after {
    Breite bis 100 %, darüber liegt eine extreme Fassung des Effekts
    (verdreht, verwischt, Farbsaum — überall statt nur am Rand); die Zahl
    zeichnet dafür das Script in die Leinwand (.gl), die Zahl im HTML
-   zeigt sich nur ohne WebGL. Ist alles da, blendet das Ladebild aus.
+   zeigt sich nur ohne WebGL. Ist alles da, dreht sich der Effekt heraus
+   (auf der Design-Seite auf das laufende erste Video) und das Ladebild
+   blendet aus.
    Die Fläche reicht bis unter die Safari-Leisten */
 .lader {
 	position: fixed;
