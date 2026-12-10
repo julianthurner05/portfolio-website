@@ -2068,6 +2068,30 @@ if (cBar) {
 		addEventListener("scroll", pin, { passive: true });
 		addEventListener("hashchange", () => requestAnimationFrame(pin));
 	}
+
+	// Handy: die Pfeile stehen mittig zwischen der Kopfleiste und dem
+	// Titelblock unten (Titel, Knöpfe), nicht mittig im ganzen Bildschirm
+	// (styles.css, --pfeil-y). Der Titel ist je Projekt verschieden hoch
+	const kopf = document.querySelector(".topbar .wordmark");
+	if (kopf && window.ResizeObserver) {
+		const pfeile = () => {
+			// Projekte und Karussell beginnen oben gleich
+			const oben = kopf.getBoundingClientRect().bottom - deck.getBoundingClientRect().top;
+			for (const h of heroes) {
+				// Lage im Projekt (offsetTop: ohne das Hereinfahren)
+				let unten = Infinity;
+				for (const el of h.querySelectorAll(":scope > h1, :scope > .pill")) unten = Math.min(unten, el.offsetTop);
+				if (unten < Infinity) h.style.setProperty("--pfeil-y", `${Math.round((oben + unten) / 2)}px`);
+			}
+		};
+		const ro = new ResizeObserver(pfeile);
+		ro.observe(kopf.closest(".topbar"));
+		for (const h of heroes) {
+			ro.observe(h);
+			const t = h.querySelector(":scope > h1");
+			if (t) ro.observe(t);
+		}
+	}
 })();
 
 // Ladebild (styles.css, .lader): deckt das Laden ab, bis die Seite

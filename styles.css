@@ -66,18 +66,27 @@ body.listening {
 	overflow: hidden;
 }
 
-/* Pillen: die eine Grundform der Vorlage */
+/* Pillen: die eine Grundform der Vorlage. Die Schrift füllt den Knopf
+   gut aus: so groß wie früher mit 0,95rem Schrift (37 px hoch), aber
+   größere Schrift und weniger Innenrand. Am Handy der ganze Knopf
+   kleiner, im selben Verhältnis */
 .pill {
 	display: inline-block;
 	border: var(--line) solid currentColor;
 	border-radius: 999px;
-	padding: 0.5em 1.4em;
+	padding: 0.36em 0.8em;
 	color: inherit;
 	text-decoration: none;
-	font-size: 0.95rem;
+	font-size: 1.1rem;
+	line-height: 1.2;
 	background: none;
 	font-family: inherit;
 	cursor: pointer;
+}
+@media (max-width: 760px) {
+	.pill {
+		font-size: 0.95rem;
+	}
 }
 .pill:hover {
 	background: var(--yellow);
@@ -1044,6 +1053,11 @@ html.lagen .slide-nav {
    spitze Ecke) — so steht die Spitze genau auf dem Seitenrand, wie Titel
    und Menü */
 @media (max-width: 760px) {
+	/* mittig zwischen Kopfleiste und Titelblock unten (script.js misst
+	   je Projekt, --pfeil-y), nicht mittig im ganzen Bildschirm */
+	.slide-nav {
+		top: calc(var(--pfeil-y, 50%) - 27px);
+	}
 	.slide-nav::before {
 		--pfeil: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='15' height='12' viewBox='0 0 15 12'%3E%3Cpath d='M0 6H13.75M8.75 1l5 5-5 5' fill='none' stroke='%23000' stroke-width='1.5'/%3E%3C/svg%3E");
 		left: 19.5px;
@@ -1125,6 +1139,15 @@ body.cinema.film-laedt::after {
 	   nimmt diese Sicherung weg, sobald es übernimmt) */
 	animation: lader-notaus 0.6s ease 8s forwards;
 }
+/* Design-Seite: nicht fest, sondern Teil der Seite (die steht still,
+   siehe html.bars) über genau die Fläche der Projekte — feste Elemente
+   zeichnet Safari 26 am iPhone nicht unter Status- und Adressleiste, es
+   färbt dort nur die Leisten in ihrer Farbe */
+html:has(main.deck) .lader {
+	position: absolute;
+	inset: 0 0 auto;
+	height: var(--deck-h);
+}
 /* schon einmal geladen (design.html, Kopf): gar kein Ladebild */
 .geladen .lader {
 	display: none;
@@ -1199,15 +1222,24 @@ body.cinema.film-laedt::after {
 .media-hero .more {
 	margin-bottom: 0;
 }
-/* schmal: der Titel bekommt die ganze Zeile, die Knöpfe darunter */
+/* schmal (Handy): der Titel steht größer ganz unten links, die Knöpfe
+   rechtsbündig übereinander — "Mehr erfahren" in der Ecke, auf der
+   Grundlinie der letzten Titelzeile, "Film anschauen" darüber. Mit Film
+   sind beide gleich breit, eine saubere Spalte, an die der Titel nicht
+   heranreicht */
 @media (max-width: 760px) {
-	.media-hero {
-		flex-wrap: wrap;
-		/* die Zeilen bleiben unten statt sich übers Bild zu verteilen */
-		align-content: flex-end;
-	}
 	.media-hero h1 {
-		flex-basis: 100%;
+		font-size: clamp(1.5rem, 7vw, 1.75rem);
+	}
+	.media-hero .film-btn {
+		position: absolute;
+		right: max(var(--pad), env(safe-area-inset-right));
+		/* Randabstand unten, darauf "Mehr erfahren" (Zeile, Innenrand,
+		   Rahmen, siehe .pill) und eine Lücke */
+		bottom: calc(var(--pad) + var(--below, 0px) + 1.92em + 2 * var(--line) + 0.5rem);
+	}
+	.media-hero:has(.film-btn) .pill {
+		min-width: 8.5em;
 	}
 }
 /* Design: die Leiste liegt auf den Bildern — weiß; ihr Schatten
