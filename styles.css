@@ -1389,15 +1389,31 @@ body.cinema .cinema-bar {
 	opacity: 1;
 	pointer-events: auto;
 }
+/* Anhalten/Abspielen als feines Zeichen wie die Pfeile (SVG als Maske, in
+   der Schriftfarbe): zwei Striche, angehalten (.pausiert) ein Dreieck.
+   Die Fläche ist größer als das Zeichen, das links mit der Leiste fluchtet */
 .c-play {
+	--zeichen: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M4.75 1.5v13M11.25 1.5v13' fill='none' stroke='%23000' stroke-width='1.5'/%3E%3C/svg%3E");
+	position: relative;
+	flex: none;
+	width: 32px;
+	height: 32px;
+	margin-left: -12px;
 	border: 0;
+	padding: 0;
 	background: none;
 	color: inherit;
-	font: inherit;
-	font-size: 0.95rem;
-	padding: 0.3em 0;
-	min-width: 3.2em;
-	text-align: left;
+}
+.c-play.pausiert {
+	--zeichen: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M4 2.25v11.5L13.5 8z' fill='none' stroke='%23000' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+.c-play::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	background: currentColor;
+	-webkit-mask: var(--zeichen) center / 16px 16px no-repeat;
+	mask: var(--zeichen) center / 16px 16px no-repeat;
 }
 .c-track {
 	position: relative;
@@ -1456,15 +1472,31 @@ body.cinema .cinema-bar {
 	opacity: 1;
 	pointer-events: auto;
 }
+/* Anhalten/Abspielen als feines Zeichen wie die Pfeile (SVG als Maske, in
+   der Schriftfarbe): zwei Striche, angehalten (.pausiert) ein Dreieck.
+   Die Fläche ist größer als das Zeichen, das links mit der Leiste fluchtet */
 .c-play {
+	--zeichen: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M4.75 1.5v13M11.25 1.5v13' fill='none' stroke='%23000' stroke-width='1.5'/%3E%3C/svg%3E");
+	position: relative;
+	flex: none;
+	width: 32px;
+	height: 32px;
+	margin-left: -12px;
 	border: 0;
+	padding: 0;
 	background: none;
 	color: inherit;
-	font: inherit;
-	font-size: 0.95rem;
-	padding: 0.3em 0;
-	min-width: 3.2em;
-	text-align: left;
+}
+.c-play.pausiert {
+	--zeichen: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M4 2.25v11.5L13.5 8z' fill='none' stroke='%23000' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+.c-play::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	background: currentColor;
+	-webkit-mask: var(--zeichen) center / 16px 16px no-repeat;
+	mask: var(--zeichen) center / 16px 16px no-repeat;
 }
 .c-track {
 	position: relative;

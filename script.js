@@ -1200,14 +1200,20 @@ if (cBar) {
 	const cProg = cBar.querySelector(".c-prog");
 	const cTime = cBar.querySelector(".c-time");
 	const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+	// Knopf als Zeichen (styles.css): zwei Striche, angehalten ein Dreieck
+	const knopf = (angehalten) => {
+		if (cPlay.classList.contains("pausiert") === angehalten) return;
+		cPlay.classList.toggle("pausiert", angehalten);
+		cPlay.setAttribute("aria-label", angehalten ? "Abspielen" : "Anhalten");
+	};
 	cPlay.addEventListener("click", () => {
 		if (!cinemaVideo) return;
 		if (cinemaVideo.paused) {
 			cinemaVideo.play().catch(() => {});
-			cPlay.textContent = "pause";
+			knopf(false);
 		} else {
 			cinemaVideo.pause();
-			cPlay.textContent = "play";
+			knopf(true);
 		}
 	});
 	const seek = (e) => {
@@ -1248,7 +1254,7 @@ if (cBar) {
 			zeitBreite(cinemaVideo.duration);
 			cProg.style.width = (cinemaVideo.currentTime / cinemaVideo.duration) * 100 + "%";
 			cTime.textContent = `${fmt(cinemaVideo.currentTime)} / ${fmt(cinemaVideo.duration)}`;
-			cPlay.textContent = cinemaVideo.paused ? "play" : "pause";
+			knopf(cinemaVideo.paused);
 		}
 		requestAnimationFrame(cTick);
 	})();
@@ -1915,6 +1921,7 @@ if (cBar) {
 	const MIN = reduceMotion ? 0 : erst ? 1500 : 500;
 	const MAX = 15000;
 	const RUHE = reduceMotion ? 0 : 1000; // ms, bis sich der Effekt herausgedreht hat
+	const DREH_ZAHL = 0.15; // Anteil der Drehung, solange die Zahl zählt
 
 	// --- Bild: eigener WebGL-Kontext für die ganze Fläche ---
 	const gl = cv.getContext("webgl", { antialias: false, alpha: false });
@@ -1945,32 +1952,37 @@ if (cBar) {
 			// Unschärfe-Radius ganz außen bei amt = 1 (CSS-Pixel): wächst mit
 			// der Fläche, damit es am Handy aussieht wie am Laptop
 			uniform float stark;
+			// Anteil der Drehung (beim Hochzählen wenig, damit die Zahl gerade bleibt)
+			uniform float dreh;
+			// Mitte des Effekts: beim Hochzählen die Zahl (dort bleibt es ruhig,
+			// zu den freien Flächen hin wird es stark), zum Schluss die Bildmitte
+			uniform vec2 mitte;
 			vec2 tc(vec2 f) { return 0.5 + (f - 0.5) * crop; }
 			vec2 rot(vec2 P, float th) {
 				float cs = cos(th);
 				float sn = sin(th);
 				return vec2(P.x * cs - P.y * sn, P.x * sn + P.y * cs);
 			}
-			vec2 back(vec2 R) { return 0.5 + vec2(R.x / aspect, R.y); }
+			vec2 back(vec2 R) { return mitte + vec2(R.x / aspect, R.y); }
 			vec3 rgb(vec2 g, float c) {
-				vec2 d = g - 0.5;
+				vec2 d = g - mitte;
 				return vec3(
-					texture2D(t, tc(0.5 + d * (1.0 + c))).r,
+					texture2D(t, tc(mitte + d * (1.0 + c))).r,
 					texture2D(t, tc(g)).g,
-					texture2D(t, tc(0.5 + d * (1.0 - c))).b
+					texture2D(t, tc(mitte + d * (1.0 - c))).b
 				);
 			}
 			void main() {
 				vec2 q = v * (1.0 + 2.0 * rand) - rand;
-				vec2 p = (q - 0.5) * zoom;
-				vec2 e2 = abs(q - 0.5) * 2.0;
+				vec2 p = (q - mitte) * zoom;
+				vec2 e2 = abs(q - mitte) * 2.0;
 				float e = pow(pow(e2.x, 3.0) + pow(e2.y, 3.0), 1.0 / 3.0) / 1.1;
 				float k = mix(smoothstep(0.8, 1.08, e), 0.3 + 0.7 * smoothstep(0.0, 1.0, e), amt);
 				// Drehung und Spur deutlich, aber nicht so stark, dass sie Kopien
 				// übereinanderlegen (Kaleidoskop); was an Stufen bleibt, glättet
 				// die leichte CSS-Unschärfe darüber
-				float twist = mix(0.02, 0.25 + 0.11 * sin(zeit * 0.9), amt);
-				float spin = mix(0.006, 0.25, amt);
+				float twist = mix(0.02, (0.25 + 0.11 * sin(zeit * 0.9)) * dreh, amt);
+				float spin = mix(0.006, 0.25 * dreh, amt);
 				float smear = mix(0.015, 0.15, amt);
 				float blur = mix(12.0, stark, amt);
 				float c = mix(0.006, 0.06, amt) * k;
@@ -2037,6 +2049,10 @@ if (cBar) {
 	const uZeit = U("zeit");
 	const uRand = U("rand");
 	const uStark = U("stark");
+	const uDreh = U("dreh");
+	const uMitte = U("mitte");
+	// Mitte der Zahl (0…1), zeichneZahl setzt sie
+	let zahlMitte = [0.5, 0.5];
 	// Bildquelle hochladen (Bild, verkleinerte Kopie oder laufendes Video)
 	let quelle = null;
 	let qw = 0;
@@ -2054,7 +2070,7 @@ if (cBar) {
 	// um das Dreifache über den Rand (--rand), damit die Unschärfe dort
 	// nicht ins Schwarze zieht
 	let randPx = -1;
-	const zeichneBild = (amt, zoom, zeit) => {
+	const zeichneBild = (amt, zoom, zeit, dreh = 1) => {
 		const W = el.clientWidth;
 		const H = el.clientHeight;
 		if (!quelle || !W || !H) return;
@@ -2080,6 +2096,8 @@ if (cBar) {
 		gl.uniform1f(uZeit, zeit);
 		gl.uniform2f(uRand, M / W, M / H);
 		gl.uniform1f(uStark, Math.min(W, H) * 0.04);
+		gl.uniform1f(uDreh, dreh);
+		gl.uniform2f(uMitte, 0.5 + (zahlMitte[0] - 0.5) * amt, 0.5 + (zahlMitte[1] - 0.5) * amt);
 		gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 		cv.classList.add("an");
 	};
@@ -2111,10 +2129,11 @@ if (cBar) {
 			zahlBild.width = w;
 			zahlBild.height = h;
 		}
-		// seitlich der Seitenrand wie bei der Zahl im HTML; senkrecht in der
-		// Mitte, wo der Effekt schwächer ist (unten am Rand verschwimmt sie
-		// am Handy ganz)
-		const links = (parseFloat(getComputedStyle(zahlEl).left) || 0) * 0.5;
+		// links unten wie die Zahl im HTML (Seitenrand; unten dazu der Teil
+		// unter der Leiste am Handy)
+		const zs = getComputedStyle(zahlEl);
+		const links = (parseFloat(zs.left) || 0) * 0.5;
+		const unten = (parseFloat(zs.bottom) || 0) * 0.5;
 		zx.globalAlpha = 1;
 		zx.fillStyle = "#141414";
 		zx.fillRect(0, 0, w, h);
@@ -2140,7 +2159,7 @@ if (cBar) {
 		zx.font = `400 ${groesse}px "Neue Montreal"`;
 		zx.fillStyle = "#fff";
 		zx.textBaseline = "alphabetic";
-		const grund = (h + zx.measureText("0").actualBoundingBoxAscent) / 2;
+		const grund = h - unten;
 		zx.textAlign = "center";
 		let x = links;
 		for (const ch of text) {
@@ -2149,6 +2168,9 @@ if (cBar) {
 		}
 		zx.textAlign = "left";
 		zx.fillText("%", x + 4 * s, grund);
+		// die Mitte der Zahl: dort liegt die ruhige Mitte des Effekts
+		const hoehe = zx.measureText("0").actualBoundingBoxAscent;
+		zahlMitte = [(links + (breite(stellen) * s) / 2) / w, (grund - hoehe / 2) / h];
 		zx.globalAlpha = 1;
 		nimm(zahlBild, w, h);
 	};
@@ -2328,7 +2350,12 @@ if (cBar) {
 					zeichneZahl(String(zahl));
 				}
 			}
-			zeichneBild(amt, 1, reduceMotion ? 0 : t / 1000);
+			// beim Hochzählen nur ein kleiner Teil der Drehung (die Zahl
+			// bleibt fast gerade); beim Ausblenden der Zahl dreht es sich ein
+			// und dann mit dem Effekt wieder heraus
+			const s = Math.min(1, k / 0.4);
+			const dreh = DREH_ZAHL + (1 - DREH_ZAHL) * s * s * (3 - 2 * s);
+			zeichneBild(amt, 1, reduceMotion ? 0 : t / 1000, dreh);
 		}
 		if (ruhigAb && k >= 1) return;
 		requestAnimationFrame(schritt);
