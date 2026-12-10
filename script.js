@@ -2118,8 +2118,10 @@ const statusleiste = (() => {
 // stärker). Ist alles da, dreht sich der Effekt heraus, die Zahl blendet
 // aus, und das Ladebild blendet dabei direkt auf die fertige Seite über
 // (auf der Design-Seite läuft darunter schon das erste Video).
-// Beim ersten Besuch je Sitzung dauert es mindestens 1,5 s, damit es
-// nicht nur aufblitzt; nach spätestens 15 s geht es auf jeden Fall auf
+// Beim ersten Besuch je Sitzung zählt es mindestens 5 s lang hoch, auch
+// wenn schon alles da ist: die Animation soll man sehen. Dabei nie
+// gleichmäßig, sondern in Schüben, und dazwischen bleibt die Zahl kurz
+// stehen (takt); nach spätestens 15 s geht es auf jeden Fall auf
 // (dann dreht sich an noch ladenden Videos der kleine Ladering). Ist es
 // einmal aufgegangen, kommt es in dieser Sitzung nicht wieder (Musik und
 // zurück, neu laden): dann liegt alles im Browser-Cache bzw. die Videos
@@ -2169,10 +2171,49 @@ const statusleiste = (() => {
 		erst = !sessionStorage.getItem("lader");
 		sessionStorage.setItem("lader", "1");
 	} catch {}
-	const MIN = reduceMotion ? 0 : erst ? 1500 : 500;
+	const MIN = reduceMotion ? 0 : erst ? 5000 : 500;
 	const MAX = 15000;
 	const RUHE = reduceMotion ? 0 : 1000; // ms, bis sich der Effekt herausgedreht hat
 	const DREH_ZAHL = 0.15; // Anteil der Drehung bei der Zahl (das Bild darunter: voll)
+	// Wie weit die Zahl nach t ms höchstens sein darf (0 … 1, bei MIN genau
+	// 1): sie hält bei 0, springt in kurzen Schüben weiter und bleibt
+	// dazwischen stehen, einmal deutlich länger. Haltepunkte und Dauern
+	// sind bei jedem Laden andere. Ist das Laden langsamer, zählt der echte
+	// Stand
+	const takt = (() => {
+		if (!MIN) return () => 1;
+		const zufall = (a, b) => a + Math.random() * (b - a);
+		// Haltepunkte: 0, dazwischen 3 bis 5 (bei kurzem MIN nur einer), 1
+		const k = MIN < 2000 ? 1 : 3 + Math.floor(Math.random() * 3);
+		const teile = Array.from({ length: k + 1 }, () => zufall(0.6, 1.4));
+		const summe = teile.reduce((a, b) => a + b, 0);
+		const stopps = [0];
+		for (const x of teile) stopps.push(stopps[stopps.length - 1] + x / summe);
+		stopps[k + 1] = 1;
+		// Schübe: je weiter, desto länger, zusammen höchstens 40 % von MIN
+		let schuebe = stopps.slice(1).map((s, i) => Math.max(120, (s - stopps[i]) * 1400));
+		const zug = Math.min(1, (0.4 * MIN) / schuebe.reduce((a, b) => a + b, 0));
+		schuebe = schuebe.map((x) => x * zug);
+		// den Rest teilen sich die Halte; der bei 0 ist kurz, einer lang
+		const lang = 1 + Math.floor(Math.random() * k);
+		const gewichte = schuebe.map((_, i) => (i === 0 ? 0.5 : i === lang ? 2 : zufall(0.6, 1.4)));
+		const rest = MIN - schuebe.reduce((a, b) => a + b, 0);
+		const gsumme = gewichte.reduce((a, b) => a + b, 0);
+		const halte = gewichte.map((g) => (rest * g) / gsumme);
+		return (t) => {
+			let a = 0;
+			for (let i = 0; i <= k; i++) {
+				a += halte[i];
+				if (t < a) return stopps[i];
+				if (t < a + schuebe[i]) {
+					const x = (t - a) / schuebe[i];
+					return stopps[i] + (stopps[i + 1] - stopps[i]) * (1 - Math.pow(1 - x, 3));
+				}
+				a += schuebe[i];
+			}
+			return 1;
+		};
+	})();
 
 	// --- Bild: eigener WebGL-Kontext für die ganze Fläche ---
 	const gl = cv.getContext("webgl", { antialias: false, alpha: false });
@@ -2552,9 +2593,9 @@ const statusleiste = (() => {
 		const t = now - t0;
 		if (!ruhigAb) {
 			const z = t > MAX ? 1 : stand(t);
-			// weich hinterher, nie zurück, nicht schneller als MIN erlaubt
+			// weich hinterher, nie zurück, nicht schneller als der Takt
 			d += Math.max(0, z - d) * (z >= 1 ? 0.14 : 0.06);
-			if (MIN) d = Math.min(d, t / MIN);
+			d = Math.min(d, takt(t));
 			const n = z >= 1 && d > 0.995 ? 100 : Math.min(99, Math.floor(d * 100));
 			if (n !== zahl) wert.textContent = String((zahl = n));
 			if (n === 100) {
