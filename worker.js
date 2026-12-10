@@ -46,7 +46,8 @@ export default {
 			if (p === "/" || p === "/index.html") return env.ASSETS.fetch(new Request(new URL("/design", url), request));
 			if (NACH_HAUSE.test(p)) return Response.redirect(new URL("/", url), 302);
 		}
-		if (url.pathname.startsWith("/media/")) return serveMedia(request, env, url);
+		// Videos und Musik mit Byte-Ranges (siehe serveMedia)
+		if (/^\/(media|audio)\//.test(url.pathname)) return serveMedia(request, env, url);
 		if (url.pathname.startsWith("/film/")) return serveFilm(request, env, url);
 		return env.ASSETS.fetch(request);
 	},
@@ -101,7 +102,7 @@ async function designSeite(request, env, url) {
 
 // Medien mit Byte-Ranges: der Asset-Server liefert auf "Range" immer die
 // ganze Datei (200); Safari braucht aber 206 mit Content-Range, sonst
-// spielt es Videos nicht. Wir holen die Datei vom Asset-Server und geben
+// spielt es Videos (und Musik) nicht. Wir holen die Datei vom Asset-Server und geben
 // gestreamt nur den gewünschten Ausschnitt weiter.
 // Hat der Browser die Datei schon (If-None-Match), kommt nur "304
 // unverändert" zurück — sonst lüde jeder Besuch alle Medien neu
