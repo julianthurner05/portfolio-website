@@ -340,6 +340,44 @@ body.cinema .cinema-player.on {
 	pointer-events: auto;
 	transition: opacity 0.8s ease, visibility 0s;
 }
+/* 360-Grad-Film (script.js, rundblick): eine Leinwand direkt über dem
+   Player zeigt sein Bild als Rundumsicht, Ziehen dreht den Blick */
+.cinema-360 {
+	position: fixed;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	z-index: 34;
+	opacity: 0;
+	visibility: hidden;
+	pointer-events: none;
+	touch-action: none;
+	transition: opacity 0.8s ease, visibility 0s 0.8s;
+}
+body.cinema .cinema-360.on {
+	opacity: 1;
+	visibility: visible;
+	pointer-events: auto;
+	transition: opacity 0.8s ease, visibility 0s;
+}
+/* Hinweis beim Start, unter der Ladeanzeige in der Mitte */
+.rundblick-tipp {
+	position: fixed;
+	left: 50%;
+	top: calc(50% + 2.2rem);
+	translate: -50% 0;
+	z-index: 35;
+	color: #fff;
+	font-size: 0.8rem;
+	letter-spacing: 0.04em;
+	text-shadow: 0 0 10px rgba(0, 0, 0, 0.6);
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 0.8s ease;
+}
+body.cinema .rundblick-tipp.zeigen {
+	opacity: 1;
+}
 /* aktuelles und kommendes Projekt sind feste Grafikebenen: nichts wird
    erst beim Losfahren umgebaut (verhindert Flackern der Titelzeile) */
 main.deck > .hero.is-current,
@@ -1502,7 +1540,7 @@ body.cinema .cinema-bar {
 	pointer-events: auto;
 }
 /* Anhalten/Abspielen als feines Zeichen wie die Pfeile (SVG als Maske, in
-   der Schriftfarbe): zwei Striche, angehalten (.pausiert) ein Dreieck.
+   der Schriftfarbe): zwei Striche, angehalten (.pausiert) ein gefülltes Dreieck.
    Die Fläche ist größer als das Zeichen, das links mit der Leiste fluchtet */
 .c-play {
 	--zeichen: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M4.75 1.5v13M11.25 1.5v13' fill='none' stroke='%23000' stroke-width='1.5'/%3E%3C/svg%3E");
@@ -1517,7 +1555,7 @@ body.cinema .cinema-bar {
 	color: inherit;
 }
 .c-play.pausiert {
-	--zeichen: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M4 2.25v11.5L13.5 8z' fill='none' stroke='%23000' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E");
+	--zeichen: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M4 2.25v11.5L13.5 8z' fill='%23000' stroke='%23000' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 .c-play::before {
 	content: "";
@@ -1585,7 +1623,7 @@ body.cinema .cinema-bar {
 	pointer-events: auto;
 }
 /* Anhalten/Abspielen als feines Zeichen wie die Pfeile (SVG als Maske, in
-   der Schriftfarbe): zwei Striche, angehalten (.pausiert) ein Dreieck.
+   der Schriftfarbe): zwei Striche, angehalten (.pausiert) ein gefülltes Dreieck.
    Die Fläche ist größer als das Zeichen, das links mit der Leiste fluchtet */
 .c-play {
 	--zeichen: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M4.75 1.5v13M11.25 1.5v13' fill='none' stroke='%23000' stroke-width='1.5'/%3E%3C/svg%3E");
@@ -1600,7 +1638,7 @@ body.cinema .cinema-bar {
 	color: inherit;
 }
 .c-play.pausiert {
-	--zeichen: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M4 2.25v11.5L13.5 8z' fill='none' stroke='%23000' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E");
+	--zeichen: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M4 2.25v11.5L13.5 8z' fill='%23000' stroke='%23000' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 .c-play::before {
 	content: "";

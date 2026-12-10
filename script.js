@@ -878,8 +878,9 @@ for (const sl of document.querySelectorAll(".slider")) {
 		// das kommende Video läuft schon beim Hereinschieben
 		syncVideos();
 	};
-	sl.querySelector(".prev").addEventListener("click", () => go(-1));
-	sl.querySelector(".next").addEventListener("click", () => go(1));
+	// (Projekte mit nur einem Bild haben keine Pfeile)
+	sl.querySelector(".prev")?.addEventListener("click", () => go(-1));
+	sl.querySelector(".next")?.addEventListener("click", () => go(1));
 	// Wischen (Finger und Trackpad, siehe Projekt-Karussell): das Bild
 	// folgt dem Finger, das Nachbarbild kommt von der Seite mit, und beim
 	// Loslassen fahren sie weiter oder zurück
@@ -1264,6 +1265,333 @@ const fadeAudioIn = (v, dur = 1400) => {
 // Schleife selbst mit Ton. Lädt der Film nicht, springt die Schleife ein
 let player = null;
 let cinemaLoop = null;
+
+// 360-Grad-Film im Kino (Figur mit data-film-360, z. B. Mementum): das
+// 2:1-Bild (equirektangulär, wie bei YouTube und Vimeo) liegt innen auf
+// einer Kugel, man steht in der Mitte. Ziehen mit Maus oder Finger dreht
+// den Blick und läuft beim Loslassen weich aus; zwei Finger oder das
+// Trackpad zoomen, Wischen auf dem Trackpad und die Pfeiltasten drehen.
+// Es spielt weiter der Player (Leiste, Zeit, Springen, Ton wie gehabt),
+// sein Bild kommt in eine Leinwand direkt über ihm
+const rundblick = (() => {
+	const cv = document.createElement("canvas");
+	cv.className = "cinema-360";
+	const opt = { antialias: false, alpha: false, depth: false, stencil: false };
+	const gl = cv.getContext("webgl2", opt) || cv.getContext("webgl", opt);
+	if (!gl) return null;
+	const vs = `
+		attribute vec2 a;
+		varying vec2 v;
+		void main() {
+			v = a;
+			gl_Position = vec4(a, 0.0, 1.0);
+		}`;
+	// je Bildpunkt die Blickrichtung (die Kamera schaut nach -z), gedreht
+	// um Richtung und Neigung; daraus Länge und Breite auf der Kugel, die
+	// Mitte des Bildes ist vorn
+	const fs = `
+		precision highp float;
+		varying vec2 v;
+		uniform sampler2D bild;
+		uniform mat3 dreh;
+		uniform vec2 halb;
+		const float PI = 3.14159265358979;
+		void main() {
+			vec3 d = normalize(dreh * vec3(v.x * halb.x, v.y * halb.y, -1.0));
+			float laenge = atan(d.x, -d.z);
+			float breite = asin(clamp(d.y, -1.0, 1.0));
+			vec2 uv = vec2(fract(laenge / (2.0 * PI) + 0.5), 0.5 - breite / PI);
+			gl_FragColor = vec4(texture2D(bild, uv).rgb, 1.0);
+		}`;
+	const sh = (typ, quelle) => {
+		const s = gl.createShader(typ);
+		gl.shaderSource(s, quelle);
+		gl.compileShader(s);
+		return gl.getShaderParameter(s, gl.COMPILE_STATUS) ? s : null;
+	};
+	// Programm, Fläche und Bild anlegen; noch einmal, wenn der Browser die
+	// Grafik zwischendurch weggenommen hat (iPhone im Hintergrund)
+	let uDreh = null;
+	let uHalb = null;
+	const aufbauen = () => {
+		const a = sh(gl.VERTEX_SHADER, vs);
+		const b = sh(gl.FRAGMENT_SHADER, fs);
+		if (!a || !b) return false;
+		const prog = gl.createProgram();
+		gl.attachShader(prog, a);
+		gl.attachShader(prog, b);
+		gl.bindAttribLocation(prog, 0, "a");
+		gl.linkProgram(prog);
+		if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return false;
+		gl.useProgram(prog);
+		gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+		gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+		gl.enableVertexAttribArray(0);
+		gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+		gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+		gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+		gl.clearColor(0, 0, 0, 1);
+		gl.viewport(0, 0, cv.width, cv.height);
+		uDreh = gl.getUniformLocation(prog, "dreh");
+		uHalb = gl.getUniformLocation(prog, "halb");
+		return true;
+	};
+	if (!aufbauen()) return null;
+	let weg = false;
+	cv.addEventListener("webglcontextlost", (e) => {
+		e.preventDefault();
+		weg = true;
+	});
+	cv.addEventListener("webglcontextrestored", () => {
+		weg = !aufbauen();
+		hatBild = false;
+		bildNeu = true;
+	});
+
+	// kurzer Hinweis beim Start, weg beim ersten Ziehen
+	const tipp = document.createElement("div");
+	tipp.className = "rundblick-tipp";
+	tipp.textContent = "Ziehen zum Umsehen";
+	document.body.appendChild(tipp);
+	let tippT = 0;
+	const tippWeg = () => {
+		clearTimeout(tippT);
+		tipp.classList.remove("zeigen");
+	};
+
+	const GRAD = Math.PI / 180;
+	let video = null;
+	let raf = 0;
+	let zuletzt = 0;
+	let bildNeu = false;
+	let hatBild = false;
+	let neu = false;
+	let letzteZeit = -1;
+	// Blick: Richtung (+ = nach links), Neigung (+ = nach oben), Zoom
+	let richtung = 0;
+	let neigung = 0;
+	let zoom = 1;
+	// Nachlauf nach dem Loslassen (rad je ms)
+	let vx = 0;
+	let vy = 0;
+	// Bildwinkel senkrecht: hochkant weiter, damit es nicht zu eng wird
+	const basis = () => (cv.clientWidth < cv.clientHeight ? 100 : 75) * GRAD;
+	const sicht = () => basis() * zoom;
+	const klemmZoom = (z) => Math.min(115 * GRAD, Math.max(30 * GRAD, basis() * z)) / basis();
+	const klemm = (n) => Math.max(-89 * GRAD, Math.min(89 * GRAD, n));
+	// Leinwand höchstens 2048 Pixel je Seite: mehr Auflösung als das hat
+	// der sichtbare Ausschnitt des Films ohnehin nicht
+	const groesse = () => {
+		const w = cv.clientWidth;
+		const h = cv.clientHeight;
+		if (!w || !h) return false;
+		const f = Math.min(devicePixelRatio || 1, 2048 / w, 2048 / h);
+		const W = Math.round(w * f);
+		const H = Math.round(h * f);
+		if (cv.width !== W || cv.height !== H) {
+			cv.width = W;
+			cv.height = H;
+			gl.viewport(0, 0, W, H);
+			neu = true;
+		}
+		return true;
+	};
+	const zeichnen = () => {
+		const hy = Math.tan(sicht() / 2);
+		gl.uniform2f(uHalb, (hy * cv.clientWidth) / cv.clientHeight, hy);
+		const cr = Math.cos(richtung);
+		const sr = Math.sin(richtung);
+		const cn = Math.cos(neigung);
+		const sn = Math.sin(neigung);
+		// erst neigen, dann drehen (spaltenweise)
+		gl.uniformMatrix3fv(uDreh, false, new Float32Array([cr, 0, -sr, sr * sn, cn, cr * sn, sr * cn, -sn, cr * cn]));
+		gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+	};
+	// neue Bilder des Films melden (sonst je Bild nachsehen, ob sich die
+	// Zeit geändert hat)
+	let runde = 0;
+	const meldeBilder = (v) => {
+		if (!v.requestVideoFrameCallback) return;
+		// je Öffnen eine eigene Kette; die vom letzten Mal endet hier
+		const r = ++runde;
+		const cb = () => {
+			if (video !== v || r !== runde) return;
+			bildNeu = true;
+			v.requestVideoFrameCallback(cb);
+		};
+		v.requestVideoFrameCallback(cb);
+	};
+	const schleife = (t) => {
+		raf = requestAnimationFrame(schleife);
+		const dt = zuletzt ? Math.min(50, t - zuletzt) : 16;
+		zuletzt = t;
+		if (!ziehen && (vx || vy)) {
+			richtung += vx * dt;
+			neigung = klemm(neigung + vy * dt);
+			const f = Math.exp(-dt / 325);
+			vx *= f;
+			vy *= f;
+			if (Math.hypot(vx, vy) < 2e-5) vx = vy = 0;
+			neu = true;
+		}
+		if (!video || weg || !groesse()) return;
+		if (!video.requestVideoFrameCallback && video.currentTime !== letzteZeit) {
+			letzteZeit = video.currentTime;
+			bildNeu = true;
+		}
+		if (bildNeu && video.readyState >= 2) {
+			bildNeu = false;
+			try {
+				gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, video);
+				hatBild = true;
+				neu = true;
+			} catch {}
+		}
+		if (neu && hatBild) {
+			neu = false;
+			zeichnen();
+		}
+	};
+
+	// Ziehen (ein Finger oder die Maus), zwei Finger zoomen
+	const finger = new Map();
+	let ziehen = false;
+	let px = 0;
+	let py = 0;
+	let pt = 0;
+	let zwei = null;
+	const abstand = () => {
+		const [p, q] = [...finger.values()];
+		return Math.max(1, Math.hypot(p[0] - q[0], p[1] - q[1]));
+	};
+	cv.addEventListener("pointerdown", (e) => {
+		if (!video) return;
+		try {
+			cv.setPointerCapture(e.pointerId);
+		} catch {}
+		finger.set(e.pointerId, [e.clientX, e.clientY]);
+		tippWeg();
+		vx = vy = 0;
+		if (finger.size >= 2) {
+			ziehen = false;
+			zwei = { d: abstand(), z: zoom };
+		} else {
+			ziehen = true;
+			px = e.clientX;
+			py = e.clientY;
+			pt = e.timeStamp;
+		}
+	});
+	cv.addEventListener("pointermove", (e) => {
+		if (!finger.has(e.pointerId)) return;
+		finger.set(e.pointerId, [e.clientX, e.clientY]);
+		if (zwei && finger.size >= 2) {
+			zoom = klemmZoom((zwei.z * zwei.d) / abstand());
+			neu = true;
+			return;
+		}
+		if (!ziehen) return;
+		// so viel, dass die Stelle unterm Finger (in der Mitte) mitgeht
+		const k = (2 * Math.tan(sicht() / 2)) / cv.clientHeight;
+		const dx = (e.clientX - px) * k;
+		const dy = (e.clientY - py) * k;
+		const dt = Math.max(1, e.timeStamp - pt);
+		richtung += dx;
+		neigung = klemm(neigung + dy);
+		vx = 0.8 * (dx / dt) + 0.2 * vx;
+		vy = 0.8 * (dy / dt) + 0.2 * vy;
+		px = e.clientX;
+		py = e.clientY;
+		pt = e.timeStamp;
+		neu = true;
+	});
+	const los = (e) => {
+		if (!finger.delete(e.pointerId)) return;
+		if (finger.size < 2) zwei = null;
+		if (finger.size === 1) {
+			// mit dem verbliebenen Finger weiterziehen
+			[[px, py]] = [...finger.values()];
+			pt = e.timeStamp;
+			ziehen = true;
+			vx = vy = 0;
+		} else if (!finger.size) {
+			ziehen = false;
+			// stand der Finger zuletzt still, kein Nachlauf
+			if (e.timeStamp - pt > 80) vx = vy = 0;
+		}
+	};
+	cv.addEventListener("pointerup", los);
+	cv.addEventListener("pointercancel", los);
+	// Trackpad: Zusammenziehen zoomt (kommt als Mausrad mit Strg), Wischen
+	// dreht; ein Mausrad neigt
+	cv.addEventListener(
+		"wheel",
+		(e) => {
+			if (!video) return;
+			e.preventDefault();
+			tippWeg();
+			if (e.ctrlKey) zoom = klemmZoom(zoom * Math.exp(e.deltaY * 0.01));
+			else {
+				const k = (2 * Math.tan(sicht() / 2)) / cv.clientHeight;
+				richtung -= e.deltaX * k;
+				neigung = klemm(neigung - e.deltaY * k);
+			}
+			neu = true;
+		},
+		{ passive: false }
+	);
+	addEventListener("keydown", (e) => {
+		if (!video) return;
+		const stoss = 0.0008;
+		if (e.key === "ArrowLeft") vx += stoss;
+		else if (e.key === "ArrowRight") vx -= stoss;
+		else if (e.key === "ArrowUp") vy += stoss;
+		else if (e.key === "ArrowDown") vy -= stoss;
+		else return;
+		e.preventDefault();
+		tippWeg();
+	});
+
+	return {
+		an(v) {
+			video = v;
+			richtung = neigung = vx = vy = 0;
+			zoom = 1;
+			hatBild = false;
+			bildNeu = true;
+			letzteZeit = -1;
+			// gleiche Ebene wie der Player, direkt nach ihm: liegt darüber
+			if (v.nextElementSibling !== cv) v.after(cv);
+			groesse();
+			gl.clear(gl.COLOR_BUFFER_BIT);
+			meldeBilder(v);
+			cv.classList.add("on");
+			cancelAnimationFrame(raf);
+			zuletzt = 0;
+			raf = requestAnimationFrame(schleife);
+			clearTimeout(tippT);
+			tippT = setTimeout(() => {
+				tipp.classList.add("zeigen");
+				tippT = setTimeout(tippWeg, 3500);
+			}, 600);
+		},
+		aus() {
+			if (!video) return;
+			video = null;
+			finger.clear();
+			ziehen = false;
+			zwei = null;
+			cv.classList.remove("on");
+			tippWeg();
+			cancelAnimationFrame(raf);
+		},
+	};
+})();
+
 const getPlayer = () => {
 	if (!player) {
 		player = document.createElement("video");
@@ -1273,6 +1601,7 @@ const getPlayer = () => {
 		document.body.appendChild(player);
 		player.addEventListener("error", () => {
 			if (cinemaVideo !== player || !cinemaLoop) return;
+			rundblick?.aus();
 			player.classList.remove("on");
 			cinemaVideo = cinemaLoop;
 			fadeAudioIn(cinemaVideo);
@@ -1316,6 +1645,7 @@ const closeCinema = () => {
 	cancelAnimationFrame(cinemaFadeRaf);
 	document.body.classList.remove("cinema", "film-laedt");
 	cinemaFrame.classList.remove("cinema-stage");
+	rundblick?.aus();
 	if (cinemaVideo === player) {
 		player.pause();
 		player.classList.remove("on");
@@ -1350,6 +1680,8 @@ for (const btn of document.querySelectorAll(".film-btn")) {
 			cinemaLoop.pause();
 			p.classList.add("on");
 			cinemaVideo = p;
+			// 360-Grad-Film: Rundumsicht über dem Player
+			if (btn.figure.hasAttribute("data-film-360")) rundblick?.an(p);
 		} else {
 			cinemaVideo = cinemaLoop;
 		}
