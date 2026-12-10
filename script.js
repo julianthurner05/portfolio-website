@@ -52,20 +52,50 @@ for (const hero of document.querySelectorAll(".hero")) {
 }
 
 // Hörseite: ein gemeinsamer Player, eine Spur zur Zeit,
-// rote Linie unter der laufenden Zeile zeigt den Fortschritt
+// rote Linie unter der laufenden Zeile zeigt den Fortschritt.
+// Wie eine Jukebox: Play blendet die Liste aus, der Titel fährt in die
+// Mitte, das Visual blendet ein — erst dann setzt der Ton ein. Pause
+// lässt den Ton weich ausklingen, während die Liste wiederkommt. Ist
+// ein Stück zu Ende, geht es zurück zur Liste und dann von selbst mit
+// dem nächsten weiter
 const trackList = document.querySelectorAll(".track");
 if (trackList.length) {
 	const audio = new Audio();
-	let current = null;
+	let current = null; // Zeile, die läuft (oder gleich einsetzt)
+	let geladen = null; // Zeile, deren Datei im Player liegt
+	let aktiv = false; // läuft oder setzt gleich ein
 	const btnOf = (li) => li.querySelector(".t-btn");
 	let barCur = 0;
 	const stopRow = (li) => {
 		btnOf(li).textContent = "play";
 		// die Linie bleibt stehen: gehörte Spuren behalten ihren Fortschritt
 	};
+	// Ton über Web Audio: ein Regler fürs weiche Ein- und Ausblenden
+	// (audio.volume lässt sich am iPhone nicht setzen) und die Analyse
+	// fürs Visual. Entsteht beim ersten Klick, vorher erlauben Browser
+	// keinen Ton
+	let actx = null;
+	let pegel = null;
+	let analyse = null;
+	const klang = () => {
+		const AC = window.AudioContext || window.webkitAudioContext;
+		if (!actx && AC) {
+			try {
+				const c = new AC();
+				const g = c.createGain();
+				const a = c.createAnalyser();
+				a.fftSize = 256;
+				c.createMediaElementSource(audio).connect(g);
+				g.connect(a);
+				a.connect(c.destination);
+				[actx, pegel, analyse] = [c, g, a];
+			} catch {}
+		}
+		if (actx && actx.state !== "running") Promise.resolve(actx.resume?.()).catch(() => {});
+	};
 	// Playbar extrem weich: die Linie läuft dem echten Stand träge nach
 	(function bar() {
-		if (current && audio.duration) {
+		if (current && geladen === current && audio.duration) {
 			const t = (audio.currentTime / audio.duration) * 100;
 			barCur += (t - barCur) * 0.06;
 			current.style.setProperty("--p", barCur.toFixed(3) + "%");
@@ -79,12 +109,8 @@ if (trackList.length) {
 	// Formensprache der Seite.
 	let viz = null;
 	function ensureViz() {
-		if (viz || !window.p5 || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-		const actx = new (window.AudioContext || window.webkitAudioContext)();
-		const an = actx.createAnalyser();
-		an.fftSize = 256;
-		actx.createMediaElementSource(audio).connect(an);
-		an.connect(actx.destination);
+		if (viz || !analyse || !window.p5 || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+		const an = analyse;
 		const bins = new Uint8Array(an.frequencyBinCount);
 		const wave = new Uint8Array(an.fftSize);
 		const band = (a, b) => {
@@ -226,9 +252,10 @@ if (trackList.length) {
 				if (prog) prog.draw(s, lv);
 			};
 		});
+		let stopT = 0;
 		viz = {
 			start(li) {
-				actx.resume();
+				clearTimeout(stopT);
 				if (!sk) return;
 				const idx = Array.prototype.indexOf.call(trackList, li);
 				prog = progs[((idx % progs.length) + progs.length) % progs.length];
@@ -239,11 +266,16 @@ if (trackList.length) {
 				prog.init(sk);
 				sk.loop();
 			},
+			// zeichnet weiter, bis es ganz ausgeblendet ist (styles.css: 2,4 s)
 			stop() {
-				setTimeout(() => sk && sk.noLoop(), 1300);
+				clearTimeout(stopT);
+				stopT = setTimeout(() => sk && sk.noLoop(), 2500);
 			},
 		};
 	}
+	// Hinweg (styles.css): die Liste blendet aus, nach EINFAHRT fährt der
+	// Titel in die Mitte (0,9 s), und das Visual blendet ein (1,2 s)
+	const EINFAHRT = 850;
 	let moveTimer = 0;
 	// Scrollposition beim Losspielen (solange kann man nicht scrollen)
 	let scrollVorher = 0;
@@ -265,7 +297,7 @@ if (trackList.length) {
 			li.style.transform = `translateY(${Math.round(innerHeight / 2 - center)}px)`;
 			document.body.classList.add("viz-in");
 			viz && viz.start(li);
-		}, 850);
+		}, EINFAHRT);
 	};
 	const exitListening = () => {
 		clearTimeout(moveTimer);
@@ -303,57 +335,131 @@ if (trackList.length) {
 		}
 		viz && viz.stop();
 	};
-	audio.addEventListener("ended", () => {
-		if (current) {
-			stopRow(current);
-			current.style.setProperty("--p", "100%");
-			current._t = 0;
+	// Pause: der Ton klingt so lange aus, wie die Liste zum Wiederkommen
+	// braucht (styles.css: 2,2 s). Zwischen zwei Stücken: zurück zur
+	// Liste (2,4 s), kurz stehen, dann das nächste
+	const AUSKLANG = 2.2;
+	const ZWISCHEN = 3500;
+	let lauf = 0; // zählt jedes Play und Pause mit: Verspätetes verfällt
+	let startT = 0;
+	let pauseT = 0;
+	let weiterT = 0;
+	// Lautstärke führen: rauf gleichmäßig, runter gleichmäßig in Dezibel
+	// (so klingt ein Ausklang natürlich). Ohne Web Audio ohne Blende.
+	// von: Startwert, wenn er gerade erst gesetzt wurde (gain.value
+	// meldet ihn erst einen Rechenschritt später)
+	const blende = (ziel, sek, von = pegel?.gain.value) => {
+		if (!pegel) return;
+		const g = pegel.gain;
+		const t = actx.currentTime;
+		g.cancelScheduledValues(t);
+		g.setValueAtTime(von, t);
+		if (!sek) return;
+		if (ziel) g.linearRampToValueAtTime(ziel, t + sek);
+		else g.setTargetAtTime(0, t, sek / 5);
+	};
+	const ausklingen = () => {
+		if (audio.paused) return;
+		if (!pegel) return audio.pause();
+		blende(0, AUSKLANG);
+		clearTimeout(pauseT);
+		pauseT = setTimeout(() => audio.pause(), AUSKLANG * 1000);
+	};
+	const laden = (li) => {
+		geladen = li;
+		audio.src = li.dataset.src;
+		// dort weitermachen, wo die Spur zuletzt stand
+		if (li._t) {
+			audio.addEventListener(
+				"loadedmetadata",
+				() => {
+					if (geladen === li && li._t < audio.duration - 1) audio.currentTime = li._t;
+				},
+				{ once: true }
+			);
 		}
+	};
+	// der Ton setzt ein, sobald Titel und Visual stehen: von vorn gleich
+	// voll, mitten im Stück (oder noch im Ausklang) weich hinein
+	const einsetzen = (li, id) => {
+		if (id !== lauf) return;
+		clearTimeout(pauseT);
+		if (geladen !== li) laden(li);
+		// steht der Player, fängt er ganz leise an
+		const still = audio.paused;
+		if (pegel && still) blende(0, 0, 0);
+		audio.play().then(
+			() => id === lauf && blende(1, audio.currentTime > 1 ? 0.8 : 0.05, still ? 0 : undefined),
+			(e) => {
+				if (id !== lauf) return;
+				// Datei fehlt noch: zurück zur Liste, kurz "bald" zeigen
+				lauf++;
+				aktiv = false;
+				current = null;
+				exitListening();
+				const btn = btnOf(li);
+				btn.textContent = e?.name === "NotAllowedError" ? "play" : "bald";
+				setTimeout(() => btn.textContent === "bald" && (btn.textContent = "play"), 1600);
+			}
+		);
+	};
+	const spiele = (li, klick) => {
+		const id = ++lauf;
+		clearTimeout(startT);
+		clearTimeout(weiterT);
+		klang();
+		if (current && current !== li) {
+			stopRow(current);
+			current.classList.remove("current");
+			current.style.transform = "";
+		}
+		if (geladen !== li) {
+			// das vorige Stück merkt sich seinen Stand
+			if (geladen && !audio.ended) geladen._t = audio.currentTime;
+			// klingt es noch aus, kommt die neue Datei erst beim Einsetzen
+			if (audio.paused) laden(li);
+			barCur = parseFloat(li.style.getPropertyValue("--p")) || 0;
+		}
+		current = li;
+		aktiv = true;
+		btnOf(li).textContent = "pause";
+		// Safari lässt Ton nur aus einem Klick heraus zu: hier einmal kurz
+		// anstoßen, dann darf derselbe Player später von selbst einsetzen
+		if (klick && audio.paused) {
+			audio.play().catch(() => {});
+			audio.pause();
+		}
+		enterListening(li);
+		startT = setTimeout(() => einsetzen(li, id), EINFAHRT + (viz ? 1200 : 900));
+	};
+	const aus = () => {
+		lauf++;
+		aktiv = false;
+		clearTimeout(startT);
+		stopRow(current);
+		exitListening();
+		ausklingen();
+	};
+	audio.addEventListener("ended", () => {
+		const li = geladen;
+		if (!li) return;
+		li._t = 0;
+		li.style.setProperty("--p", "100%");
+		if (li !== current || !aktiv) return;
+		lauf++;
+		aktiv = false;
+		stopRow(li);
 		current = null;
 		exitListening();
+		// Jukebox: erst zurück zur Liste, dann von selbst das nächste
+		const naechste = trackList[[...trackList].indexOf(li) + 1];
+		const id = lauf;
+		if (naechste) weiterT = setTimeout(() => id === lauf && spiele(naechste), ZWISCHEN);
 	});
 	for (const li of trackList) {
 		btnOf(li).addEventListener("click", () => {
-			const btn = btnOf(li);
-			if (current === li && !audio.paused) {
-				audio.pause();
-				btn.textContent = "play";
-				exitListening();
-				return;
-			}
-			if (current && current !== li) {
-				stopRow(current);
-				current._t = audio.currentTime;
-				current.classList.remove("current");
-				current.style.transform = "";
-			}
-			if (current !== li) {
-				current = li;
-				audio.src = li.dataset.src;
-				// dort weitermachen, wo die Spur zuletzt stand
-				if (li._t) {
-					audio.addEventListener(
-						"loadedmetadata",
-						() => {
-							if (li._t < audio.duration - 1) audio.currentTime = li._t;
-						},
-						{ once: true }
-					);
-				}
-				barCur = parseFloat(li.style.getPropertyValue("--p")) || 0;
-			}
-			audio.play().then(
-				() => {
-					btn.textContent = "pause";
-					enterListening(li);
-				},
-				() => {
-					// Datei fehlt noch: kurz "bald" zeigen
-					btn.textContent = "bald";
-					setTimeout(() => (btn.textContent = "play"), 1600);
-					current = null;
-				}
-			);
+			if (current === li && aktiv) aus();
+			else spiele(li, true);
 		});
 	}
 }
@@ -1894,8 +2000,8 @@ if (cBar) {
 // über der Zahl liegt eine extreme Fassung des Rand-Effekts (eigener
 // Shader, gleicher Aufbau wie der der Seite, nur überall und viel
 // stärker). Ist alles da, dreht sich der Effekt heraus, die Zahl blendet
-// aus — auf der Design-Seite auf das laufende erste Video, das die Seite
-// darunter genauso zeigt — und das Ladebild geht weg.
+// aus, und das Ladebild blendet dabei direkt auf die fertige Seite über
+// (auf der Design-Seite läuft darunter schon das erste Video).
 // Beim ersten Besuch je Sitzung dauert es mindestens 1,5 s, damit es
 // nicht nur aufblitzt; nach spätestens 15 s geht es auf jeden Fall auf
 // (dann dreht sich an noch ladenden Videos der kleine Ladering). Ist es
@@ -1936,11 +2042,9 @@ if (cBar) {
 			}`;
 		// wie der Effekt der Seite (siehe oben), mit amt als Regler:
 		// 1 = extrem und über die ganze Fläche, 0 = genau wie auf der Seite.
-		// Zwei Ebenen mit eigener Mitte und Drehung: das Bild darunter (auf
-		// der Design-Seite das erste Video; Mitte der Fläche, volle Drehung)
-		// und die Zahl (Mitte auf der Zahl, kaum Drehung, damit sie gerade
-		// bleibt). Beim Ausblenden nehmen beide Drehungen nur ab, so dreht
-		// sich alles in dieselbe Richtung heraus, ohne Hin und Her.
+		// Die Mitte liegt auf der Zahl, und sie dreht sich kaum, damit sie
+		// gerade bleibt; beim Ausblenden nimmt die Drehung nur ab (kein Hin
+		// und Her).
 		// Drehung und Spur deutlich, aber nicht so stark, dass sie Kopien
 		// übereinanderlegen (Kaleidoskop); was an Stufen bleibt, glättet die
 		// leichte CSS-Unschärfe darüber
@@ -1979,11 +2083,8 @@ if (cBar) {
 		const fs = `
 			precision mediump float;
 			varying vec2 v;
-			// das Bild darunter und die Zahl (weiß auf durchsichtig, so groß
-			// wie die Fläche)
-			uniform sampler2D t;
+			// die Zahl (weiß auf durchsichtig, so groß wie die Fläche)
 			uniform sampler2D tz;
-			uniform vec2 crop;
 			uniform float aspect;
 			uniform vec2 px;
 			uniform float amt;
@@ -1999,24 +2100,14 @@ if (cBar) {
 			// Mitte der Zahl: dort bleibt es ruhig, zu den freien Flächen hin
 			// wird es stark
 			uniform vec2 mitte;
-			// Deckkraft der Zahl und des Bildes darunter (ohne Bild dunkel)
+			// Deckkraft der Zahl
 			uniform float zahlA;
-			uniform float bildA;
-			vec2 tc(vec2 f) { return 0.5 + (f - 0.5) * crop; }
 			vec2 rot(vec2 P, float th) {
 				float cs = cos(th);
 				float sn = sin(th);
 				return vec2(P.x * cs - P.y * sn, P.x * sn + P.y * cs);
 			}
 			// mit Farbsaum: Rot etwas weiter außen, Blau weiter innen
-			vec3 bild(vec2 g, vec2 m, float c) {
-				vec2 d = g - m;
-				return vec3(
-					texture2D(t, tc(m + d * (1.0 + c))).r,
-					texture2D(t, tc(g)).g,
-					texture2D(t, tc(m + d * (1.0 - c))).b
-				);
-			}
 			vec3 ziffern(vec2 g, vec2 m, float c) {
 				vec2 d = g - m;
 				return vec3(
@@ -2025,7 +2116,6 @@ if (cBar) {
 					texture2D(tz, m + d * (1.0 - c)).a
 				);
 			}
-			${ebene("bildEbene", "bild")}
 			${ebene("zahlEbene", "ziffern")}
 			void main() {
 				vec2 q = v * (1.0 + 2.0 * rand) - rand;
@@ -2033,10 +2123,6 @@ if (cBar) {
 				// herausdreht)
 				float welle = 0.25 + 0.11 * sin(zeit * 0.9);
 				vec3 col = vec3(20.0 / 255.0);
-				if (bildA > 0.0) {
-					vec3 b = bildEbene(q, vec2(0.5), mix(0.02, welle, amt), mix(0.006, 0.25, amt));
-					col = mix(col, b, bildA);
-				}
 				if (zahlA > 0.0) {
 					vec3 z = zahlEbene(q, mitte, mix(0.02, welle * dreh, amt), mix(0.006, 0.25 * dreh, amt));
 					col = mix(col, vec3(1.0), zahlA * z);
@@ -2065,25 +2151,18 @@ if (cBar) {
 			const loc = gl.getAttribLocation(prog, "a");
 			gl.enableVertexAttribArray(loc);
 			gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-			// zwei Bilder: Einheit 0 das Bild darunter, Einheit 1 die Zahl
-			// (bis etwas kommt: dunkel bzw. durchsichtig)
-			const textur = (einheit, pixel) => {
-				gl.activeTexture(gl.TEXTURE0 + einheit);
-				gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-				gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-				gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-				gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-				gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-				gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(pixel));
-			};
-			textur(0, [20, 20, 20, 255]);
-			textur(1, [0, 0, 0, 0]);
-			gl.uniform1i(gl.getUniformLocation(prog, "t"), 0);
-			gl.uniform1i(gl.getUniformLocation(prog, "tz"), 1);
+			// die Zahl (bis sie gezeichnet ist: durchsichtig)
+			gl.activeTexture(gl.TEXTURE0);
+			gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+			gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+			gl.uniform1i(gl.getUniformLocation(prog, "tz"), 0);
 		}
 	}
 	const U = (n) => (prog ? gl.getUniformLocation(prog, n) : null);
-	const uCrop = U("crop");
 	const uAspect = U("aspect");
 	const uPx = U("px");
 	const uAmt = U("amt");
@@ -2093,25 +2172,9 @@ if (cBar) {
 	const uDreh = U("dreh");
 	const uMitte = U("mitte");
 	const uZahlA = U("zahlA");
-	const uBildA = U("bildA");
 	// Mitte der Zahl (0…1), zeichneZahl setzt sie
 	let zahlMitte = [0.5, 0.5];
 	let zahlDa = false;
-	// hochladen: auf Einheit 0 das Bild darunter (Bild oder laufendes
-	// Video), auf Einheit 1 die Zahl
-	let quelle = null;
-	let qw = 0;
-	let qh = 0;
-	const lade = (einheit, q) => {
-		gl.activeTexture(gl.TEXTURE0 + einheit);
-		gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, q);
-	};
-	const nimm = (q, w, h) => {
-		quelle = q;
-		qw = w;
-		qh = h;
-		lade(0, q);
-	};
 	// Auflösung: beim starken Effekt genügt die halbe, erst wenn er sich
 	// beruhigt, wird es schärfer (sonst rechnet die Grafikkarte zu viel).
 	// Darüber eine leichte CSS-Unschärfe (gut 1 % der kürzeren Seite), die
@@ -2119,7 +2182,7 @@ if (cBar) {
 	// um das Dreifache über den Rand (--rand), damit die Unschärfe dort
 	// nicht ins Schwarze zieht
 	let randPx = -1;
-	const zeichneBild = (amt, zeit, zahlA, bildA) => {
+	const zeichneBild = (amt, zeit, zahlA) => {
 		const W = el.clientWidth;
 		const H = el.clientHeight;
 		if (!zahlDa || !W || !H) return;
@@ -2135,10 +2198,7 @@ if (cBar) {
 			cv.height = RH;
 		}
 		gl.viewport(0, 0, RW, RH);
-		const fa = W / H;
-		const ma = qw && qh ? qw / qh : fa;
-		gl.uniform2f(uCrop, ma > fa ? fa / ma : 1, ma > fa ? 1 : ma / fa);
-		gl.uniform1f(uAspect, fa);
+		gl.uniform1f(uAspect, W / H);
 		gl.uniform2f(uPx, 1 / W, 1 / H);
 		gl.uniform1f(uAmt, amt);
 		gl.uniform1f(uZeit, zeit);
@@ -2147,7 +2207,6 @@ if (cBar) {
 		gl.uniform1f(uDreh, DREH_ZAHL);
 		gl.uniform2f(uMitte, zahlMitte[0], zahlMitte[1]);
 		gl.uniform1f(uZahlA, zahlA);
-		gl.uniform1f(uBildA, quelle ? bildA : 0);
 		gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 		cv.classList.add("an");
 	};
@@ -2211,13 +2270,9 @@ if (cBar) {
 		// die Mitte der Zahl: dort liegt die ruhige Mitte des Effekts
 		const hoehe = zx.measureText("0").actualBoundingBoxAscent;
 		zahlMitte = [(links + (breite(stellen) * s) / 2) / w, (grund - hoehe / 2) / h];
-		lade(1, zahlBild);
+		gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, zahlBild);
 		zahlDa = true;
 	};
-	// das erste Bild bzw. Video des sichtbaren Projekts (fürs Herausdrehen)
-	const erstes = () =>
-		deck?.querySelector(".hero.is-current .slider")?.activeFigure?.()?.querySelector("img, video");
-
 	// ein Bild laden (landet so im Browser-Cache)
 	const bildLaden = (url) =>
 		new Promise((fertig) => {
@@ -2348,7 +2403,6 @@ if (cBar) {
 	let zahl = -1;
 	let gezeichnet = "";
 	let ruhigAb = 0;
-	let bildAb = 0;
 	const schritt = (now) => {
 		const t = now - t0;
 		if (!ruhigAb) {
@@ -2364,12 +2418,11 @@ if (cBar) {
 			}
 		}
 		// fertig: der Effekt dreht sich heraus (bis zur Stärke der Seite),
-		// die Zahl blendet dabei aus. Auf der Design-Seite liegt darunter das
-		// laufende erste Video, das die Seite darunter genauso zeigt — erst
-		// danach geht das Ladebild weg. Auf Musik und Text blendet es schon
-		// während des Herausdrehens aus
+		// die Zahl blendet dabei aus, und das Ladebild blendet gleich mit
+		// aus — direkt auf die Seite, wie sie bleibt (auf der Design-Seite
+		// läuft darunter schon das erste Video)
 		const k = ruhigAb ? (RUHE ? Math.min(1, (now - ruhigAb) / RUHE) : 1) : 0;
-		if (ruhigAb && !el.classList.contains("auf") && k >= (deck ? 1 : 0.5)) auf();
+		if (ruhigAb && !el.classList.contains("auf")) auf();
 		if (!el.isConnected || (ruhigAb && k >= 1 && !prog)) return;
 		if (prog && schriftDa) {
 			const amt = 1 - (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
@@ -2380,22 +2433,12 @@ if (cBar) {
 				gezeichnet = jetzt;
 				zeichneZahl(String(zahl));
 			}
-			// fertig: auf der Design-Seite blendet darunter das laufende erste
-			// Video ein (ein Bild einmal hochladen, ein Video jedes Bild), die
-			// Zahl blendet aus
-			let bildA = 0;
-			const m = ruhigAb && deck ? erstes() : null;
-			if (m && (m.tagName === "VIDEO" ? m.readyState >= 2 : m.complete && m.naturalWidth)) {
-				if (m.tagName === "VIDEO" || m !== quelle) nimm(m, m.videoWidth || m.naturalWidth, m.videoHeight || m.naturalHeight);
-				if (!bildAb) bildAb = now;
-				bildA = RUHE ? Math.min(1, (now - bildAb) / 200) : 1;
-			}
 			const zahlA = ruhigAb ? Math.max(0, 1 - k * 2.5) : 1;
 			// beim Zählen schwingt der Wirbel langsam; danach steht die Welle
 			// still, damit sich beim Herausdrehen alles nur in eine Richtung
 			// dreht
 			const zeit = reduceMotion ? 0 : ((ruhigAb || now) - t0) / 1000;
-			zeichneBild(amt, zeit, zahlA, bildA);
+			zeichneBild(amt, zeit, zahlA);
 		}
 		if (ruhigAb && k >= 1) return;
 		requestAnimationFrame(schritt);
@@ -2411,7 +2454,7 @@ if (cBar) {
 	const auf = () => {
 		el.classList.add("auf");
 		// danach ganz raus: Safari zählt feste Flächen am Rand sonst als Leiste
-		setTimeout(() => el.remove(), 600);
+		setTimeout(() => el.remove(), 900);
 	};
 	requestAnimationFrame(schritt);
 })();

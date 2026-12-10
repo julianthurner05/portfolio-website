@@ -641,7 +641,7 @@ body.listening .track.current {
 .track .t-bar {
 	position: absolute;
 	left: 0;
-	bottom: -0.35rem;
+	bottom: -0.5rem;
 	height: 3px;
 	width: var(--p, 0%);
 	background: var(--red);
@@ -1062,9 +1062,8 @@ body.cinema.film-laedt::after {
    Breite bis 100 %, darüber liegt eine extreme Fassung des Effekts
    (verdreht, verwischt, Farbsaum — überall statt nur am Rand); die Zahl
    zeichnet dafür das Script in die Leinwand (.gl), die Zahl im HTML
-   zeigt sich nur ohne WebGL. Ist alles da, dreht sich der Effekt heraus
-   (auf der Design-Seite auf das laufende erste Video) und das Ladebild
-   blendet aus.
+   zeigt sich nur ohne WebGL. Ist alles da, dreht sich der Effekt heraus,
+   und das Ladebild blendet dabei direkt auf die fertige Seite über.
    Die Fläche reicht bis unter die Safari-Leisten */
 .lader {
 	position: fixed;
@@ -1073,7 +1072,7 @@ body.cinema.film-laedt::after {
 	z-index: 38;
 	background: var(--black);
 	color: #fff;
-	transition: opacity 0.45s ease;
+	transition: opacity 0.8s ease;
 	/* fällt das Script aus, geht es nach 8 s von selbst weg (script.js
 	   nimmt diese Sicherung weg, sobald es übernimmt) */
 	animation: lader-notaus 0.6s ease 8s forwards;
