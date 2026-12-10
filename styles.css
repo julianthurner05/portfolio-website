@@ -271,6 +271,9 @@ main.deck > .hero.is-moving {
 	gap: 1rem;
 	padding: var(--pad);
 	overflow: hidden;
+	/* nur beschneiden, kein Scroll-Container: sonst schiebt der Browser das
+	   Projekt beim Kino um den Fokus-Knopf hoch (Film nicht mehr mittig) */
+	overflow: clip;
 }
 .hero > svg {
 	position: absolute;
@@ -768,6 +771,7 @@ body.listening .track.current {
 	position: absolute;
 	inset: 0;
 	overflow: hidden;
+	overflow: clip;
 }
 /* Die Bilder liegen übereinander, zu sehen ist nur das aktuelle (.ist-da)
    und beim Blättern das kommende (.faehrt); script.js lässt die beiden
