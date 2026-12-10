@@ -1755,12 +1755,10 @@ if (cBar) {
 // wirklich fertig ist — das sichtbare Video läuft, und von jedem anderen
 // Projekt sind Standbild und die ersten Sekunden Video da (Vorlauf, siehe
 // Projekt-Karussell). Man sieht nie Standbild und Warten, auch nicht beim
-// Weiterblättern. Solange laufen über die ganze Fläche die Standbilder der
-// Videos durch, in einer extremen Fassung des Rand-Effekts (eigener
+// Weiterblättern. Solange zählt der Stand in voller Breite bis 100 %, und
+// über der Zahl liegt eine extreme Fassung des Rand-Effekts (eigener
 // Shader, gleicher Aufbau wie der der Seite, nur überall und viel
-// stärker), und groß zählt der Stand bis 100 %. Ist alles da, beruhigt
-// sich der Effekt auf dem laufenden ersten Video bis zur Stärke der Seite
-// — die darunter genau das zeigt — und das Ladebild blendet aus.
+// stärker). Ist alles da, blendet das Ladebild aus.
 // Beim ersten Besuch je Sitzung dauert es mindestens 1,5 s, damit es
 // nicht nur aufblitzt; nach spätestens 15 s geht es auf jeden Fall auf
 // (dann dreht sich an noch ladenden Videos der kleine Ladering). Ist es
@@ -1785,8 +1783,7 @@ if (cBar) {
 	} catch {}
 	const MIN = reduceMotion ? 0 : erst ? 1500 : 500;
 	const MAX = 15000;
-	const TAKT = 420; // ms je Standbild
-	const RUHE = reduceMotion ? 0 : 1000; // ms, bis sich der Effekt beruhigt hat
+	const HALT = 300; // ms steht die 100, dann blendet es aus
 
 	// --- Bild: eigener WebGL-Kontext für die ganze Fläche ---
 	const gl = cv.getContext("webgl", { antialias: false, alpha: false });
@@ -1956,56 +1953,72 @@ if (cBar) {
 		cv.classList.add("an");
 	};
 
-	// --- Standbilder: die Poster aller Videos, verkleinert (für den
-	// starken Effekt reicht das) und mit niedriger Priorität geladen; fast
-	// schwarze (Abblende am Anfang eines Videos) laufen nicht mit ---
-	const bilder = [];
-	const dunkel = (c) => {
-		try {
-			const p = document.createElement("canvas");
-			p.width = p.height = 16;
-			const x = p.getContext("2d");
-			x.drawImage(c, 0, 0, 16, 16);
-			const d = x.getImageData(0, 0, 16, 16).data;
-			let s = 0;
-			for (let i = 0; i < d.length; i += 4) s += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-			return s / 256 < 10;
-		} catch {
-			return false;
+	// --- die Zahl: in voller Breite in ein Bild gezeichnet, das durch den
+	// Effekt läuft. Die Zahl im HTML zeigt sich nur ohne WebGL ---
+	const zahlEl = el.querySelector(".lader-zahl");
+	const zahlBild = document.createElement("canvas");
+	const zx = zahlBild.getContext("2d");
+	if (prog && zx) el.classList.add("gl");
+	// mit der Schrift der Seite zeichnen; kommt sie nicht, nach 1 s mit der
+	// Ersatzschrift
+	let schriftDa = !document.fonts;
+	if (!schriftDa) {
+		const da = () => (schriftDa = true);
+		document.fonts.load('400 100px "Neue Montreal"').then(da, da);
+		setTimeout(da, 1000);
+	}
+	const zeichneZahl = (text) => {
+		const W = el.clientWidth;
+		const H = el.clientHeight;
+		// halbe Auflösung genügt, der Effekt verwischt ohnehin
+		const w = Math.max(1, Math.round(W * 0.5));
+		const h = Math.max(1, Math.round(H * 0.5));
+		if (zahlBild.width !== w || zahlBild.height !== h) {
+			zahlBild.width = w;
+			zahlBild.height = h;
 		}
+		// seitlich der Seitenrand wie bei der Zahl im HTML; senkrecht in der
+		// Mitte, wo der Effekt schwächer ist (unten am Rand verschwimmt sie
+		// am Handy ganz)
+		const links = (parseFloat(getComputedStyle(zahlEl).left) || 0) * 0.5;
+		zx.fillStyle = "#141414";
+		zx.fillRect(0, 0, w, h);
+		// Ziffern in gleich breiten Feldern (wie tabular-nums), eng gesetzt
+		// (-0.05em) und das Prozentzeichen mit kleinem Abstand: zweistellig
+		// füllt die Zahl die Breite, die 100 wird so weit kleiner, dass sie passt
+		zx.font = '400 100px "Neue Montreal"';
+		let feld = 0;
+		for (let i = 0; i < 10; i++) feld = Math.max(feld, zx.measureText(String(i)).width);
+		const prozent = zx.measureText("%").width;
+		const breite = (n) => n * (feld - 5) + 4 + prozent;
+		const frei = w - 2 * links;
+		const stellen = text.length;
+		const groesse = (100 * frei) / Math.max(breite(2), breite(stellen));
+		const s = groesse / 100;
+		zx.font = `400 ${groesse}px "Neue Montreal"`;
+		zx.fillStyle = "#fff";
+		zx.textBaseline = "alphabetic";
+		const grund = (h + zx.measureText("0").actualBoundingBoxAscent) / 2;
+		zx.textAlign = "center";
+		let x = links;
+		for (const ch of text) {
+			zx.fillText(ch, x + (feld * s) / 2, grund);
+			x += (feld - 5) * s;
+		}
+		zx.textAlign = "left";
+		zx.fillText("%", x + 4 * s, grund);
+		nimm(zahlBild, w, h);
 	};
-	// ein Bild laden (landet so auch im Browser-Cache); als Standbild läuft
-	// es mit, wenn es ein Poster ist
-	const bildLaden = (url, alsStandbild) =>
+
+	// ein Bild laden (landet so im Browser-Cache)
+	const bildLaden = (url) =>
 		new Promise((fertig) => {
 			const img = new Image();
 			img.decoding = "async";
 			img.fetchPriority = "low";
-			img.onload = () => {
-				if (prog && alsStandbild) {
-					const s = Math.min(1, 960 / img.naturalWidth);
-					const c = document.createElement("canvas");
-					c.width = Math.round(img.naturalWidth * s);
-					c.height = Math.round(img.naturalHeight * s);
-					c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-					if (!dunkel(c)) bilder.push(c);
-				}
-				fertig();
-			};
-			img.onerror = () => fertig();
+			img.onload = img.onerror = () => fertig();
 			img.src = url;
 		});
-	if (deck && prog) {
-		const urls = new Set(
-			[...deck.querySelectorAll(".slides > figure:not([data-clone]) video")]
-				.map((v) => v.dataset.poster || v.getAttribute("poster"))
-				.filter(Boolean)
-		);
-		for (const url of urls) bildLaden(url, true);
-	}
-	// das erste Bild bzw. Video des sichtbaren Projekts (für den Schluss)
-	const erstes = () =>
-		deck?.querySelector(".hero.is-current .slider")?.activeFigure?.()?.querySelector("img, video");
 
 	// --- Musik und Text: das Ladebild lädt den Designbereich vor ---
 	// Die Design-Seite holen, daraus die Standbilder und von jedem Projekt
@@ -2103,8 +2116,7 @@ if (cBar) {
 					bilderAlle = poster.size + erstesBild.length;
 					const gezaehlt = (p) => p.then(() => bilderDa++);
 					await Promise.all([
-						...[...poster].map((u) => gezaehlt(bildLaden(u, true))),
-						...erstesBild.map((u) => gezaehlt(bildLaden(u, false))),
+						...[...poster, ...erstesBild].map((u) => gezaehlt(bildLaden(u))),
 						...videos.map((x) => videoVorladen(x).catch(() => {})),
 					]);
 				} catch {}
@@ -2126,49 +2138,33 @@ if (cBar) {
 	const t0 = performance.now();
 	let d = 0;
 	let zahl = -1;
-	let gezeigt = -1;
+	let gezeichnet = "";
 	let ruhigAb = 0;
 	const schritt = (now) => {
 		const t = now - t0;
-		if (!ruhigAb || !deck) {
-			if (!ruhigAb) {
-				const z = t > MAX ? 1 : stand(t);
-				// weich hinterher, nie zurück, nicht schneller als MIN erlaubt
-				d += Math.max(0, z - d) * (z >= 1 ? 0.14 : 0.06);
-				if (MIN) d = Math.min(d, t / MIN);
-				const n = z >= 1 && d > 0.995 ? 100 : Math.min(99, Math.floor(d * 100));
-				if (n !== zahl) wert.textContent = String((zahl = n));
-				if (n === 100) {
-					ruhigAb = now;
-					ruhig();
-				}
-			} else if (now - ruhigAb > 350) {
-				// Musik, Text: darunter ist kein Video, in das es übergehen
-				// könnte; ist die Zahl abgetaucht, blendet es einfach aus
-				return auf();
+		if (!ruhigAb) {
+			const z = t > MAX ? 1 : stand(t);
+			// weich hinterher, nie zurück, nicht schneller als MIN erlaubt
+			d += Math.max(0, z - d) * (z >= 1 ? 0.14 : 0.06);
+			if (MIN) d = Math.min(d, t / MIN);
+			const n = z >= 1 && d > 0.995 ? 100 : Math.min(99, Math.floor(d * 100));
+			if (n !== zahl) wert.textContent = String((zahl = n));
+			if (n === 100) {
+				ruhigAb = now;
+				ruhig();
 			}
-			if (prog && bilder.length) {
-				// Standbilder laufen durch, jedes zoomt dabei leicht heran
-				const k = reduceMotion ? 0 : Math.floor(t / TAKT) % bilder.length;
-				if (k !== gezeigt) {
-					gezeigt = k;
-					nimm(bilder[k], bilder[k].width, bilder[k].height);
-				}
-				const anteil = reduceMotion ? 0 : (t % TAKT) / TAKT;
-				zeichneBild(1, 1 - 0.07 * anteil, reduceMotion ? 0 : t / 1000);
+		} else if (now - ruhigAb > HALT) {
+			return auf();
+		}
+		if (prog && schriftDa) {
+			// neu zeichnen, wenn sich die Zahl oder die Fläche ändert; der
+			// Effekt läuft jedes Bild, sein Wirbel schwingt dabei langsam
+			const jetzt = `${zahl} ${el.clientWidth}x${el.clientHeight}`;
+			if (jetzt !== gezeichnet) {
+				gezeichnet = jetzt;
+				zeichneZahl(String(zahl));
 			}
-		} else {
-			// der Effekt beruhigt sich auf dem laufenden ersten Video
-			const k = RUHE ? Math.min(1, (now - ruhigAb) / RUHE) : 1;
-			const amt = 1 - (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
-			const m = erstes();
-			if (prog && m) {
-				if (m.tagName === "VIDEO" ? m.readyState >= 2 : m.complete && m.naturalWidth) {
-					nimm(m, m.videoWidth || m.naturalWidth, m.videoHeight || m.naturalHeight);
-				}
-				zeichneBild(amt, 1, (now - t0) / 1000);
-			}
-			if (k >= 1) return auf();
+			zeichneBild(1, 1, reduceMotion ? 0 : t / 1000);
 		}
 		requestAnimationFrame(schritt);
 	};
