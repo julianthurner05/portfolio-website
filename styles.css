@@ -1345,10 +1345,13 @@ body.cinema .cinema-bar {
 	width: 0%;
 	background: var(--red);
 }
+/* Ziffern proportional; die Breite legt script.js für die breiteste Zeit
+   des Films fest, damit die Linie davor nicht zuckt */
 .c-time {
+	flex: none;
 	font-size: 0.8rem;
 	letter-spacing: 0.04em;
-	font-variant-numeric: tabular-nums;
+	text-align: right;
 }
 
 .cinema-close {
@@ -1414,15 +1417,35 @@ body.cinema .cinema-bar {
 	width: 0%;
 	background: var(--red);
 }
+/* Ziffern proportional; die Breite legt script.js für die breiteste Zeit
+   des Films fest, damit die Linie davor nicht zuckt */
 .c-time {
+	flex: none;
 	font-size: 0.8rem;
 	letter-spacing: 0.04em;
-	font-variant-numeric: tabular-nums;
+	text-align: right;
 }
 
 body.cinema .cinema-close {
 	opacity: 1;
 	pointer-events: auto;
+}
+/* Kino in Ruhe (script.js, .kino-ruhig): läuft der Film und tut sich 3 s
+   nichts, gehen Leiste, Kreuz und Zeiger langsam weg; jede Bewegung holt
+   sie schnell zurück */
+body.cinema .cinema-bar,
+body.cinema .cinema-close {
+	transition: opacity 0.3s ease;
+}
+body.cinema.kino-ruhig .cinema-bar,
+body.cinema.kino-ruhig .cinema-close {
+	opacity: 0;
+	pointer-events: none;
+	transition-duration: 0.8s;
+}
+body.kino-ruhig #cursor,
+body.kino-ruhig #cursor-ring {
+	opacity: 0 !important;
 }
 
 /* Projektseiten: Intro in der Otto, Medien in voller Spaltenbreite */

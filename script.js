@@ -1095,8 +1095,28 @@ const getPlayer = () => {
 	}
 	return player;
 };
+// Wie in Videoplayern üblich: läuft der Film und tut sich 3 s nichts,
+// gehen Leiste, Schließen-Kreuz und Zeiger weg (.kino-ruhig); jede
+// Bewegung, jeder Tipp und jede Taste holt sie zurück. Angehalten bleiben
+// sie da, ebenso solange die Maus auf der Leiste oder dem Kreuz steht
+let kinoRuheT = 0;
+const kinoWach = () => {
+	clearTimeout(kinoRuheT);
+	document.body.classList.remove("kino-ruhig");
+	if (!cinemaVideo) return;
+	kinoRuheT = setTimeout(() => {
+		if (!cinemaVideo) return;
+		if (cinemaVideo.paused || document.querySelector(".cinema-bar:hover, .cinema-close:hover")) return kinoWach();
+		document.body.classList.add("kino-ruhig");
+	}, 3000);
+};
+for (const t of ["pointermove", "pointerdown", "keydown", "wheel"]) {
+	addEventListener(t, () => cinemaVideo && kinoWach(), { passive: true });
+}
 const closeCinema = () => {
 	if (!cinemaVideo) return;
+	clearTimeout(kinoRuheT);
+	document.body.classList.remove("kino-ruhig");
 	cancelAnimationFrame(cinemaFadeRaf);
 	document.body.classList.remove("cinema", "film-laedt");
 	cinemaFrame.classList.remove("cinema-stage");
@@ -1131,17 +1151,19 @@ for (const btn of document.querySelectorAll(".film-btn")) {
 		if (src) {
 			const p = getPlayer();
 			if (p.getAttribute("src") !== src) p.src = src;
-			if (p.ended) p.currentTime = 0;
 			cinemaLoop.pause();
 			p.classList.add("on");
 			cinemaVideo = p;
 		} else {
 			cinemaVideo = cinemaLoop;
 		}
+		// jeder Film beginnt von vorn
+		cinemaVideo.currentTime = 0;
 		cinemaFrame.classList.add("cinema-stage");
 		document.body.classList.add("cinema");
 		fadeAudioIn(cinemaVideo);
 		cinemaVideo.play().catch(() => {});
+		kinoWach();
 	});
 }
 document.querySelector(".cinema-close") && document.querySelector(".cinema-close").addEventListener("click", closeCinema);
@@ -1182,8 +1204,27 @@ if (cBar) {
 		addEventListener("pointermove", move);
 		addEventListener("pointerup", up);
 	});
+	// Die Zeitangabe bekommt so viel Platz wie die breiteste Zeit dieses
+	// Films braucht (jede Ziffer durch die breiteste ersetzt): die Linie
+	// davor behält ihre Länge, die Ziffern bleiben proportional
+	const messen = document.createElement("canvas").getContext("2d");
+	let gemessenFuer = 0;
+	const zeitBreite = (d) => {
+		if (!messen || d === gemessenFuer) return;
+		gemessenFuer = d;
+		const cs = getComputedStyle(cTime);
+		messen.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+		let breit = "0";
+		for (let k = 1; k < 10; k++) {
+			if (messen.measureText(String(k)).width > messen.measureText(breit).width) breit = String(k);
+		}
+		const text = `${fmt(d).replace(/\d/g, breit)} / ${fmt(d)}`;
+		const abstand = (parseFloat(cs.letterSpacing) || 0) * text.length;
+		cTime.style.minWidth = `${Math.ceil(messen.measureText(text).width + abstand)}px`;
+	};
 	(function cTick() {
 		if (cinemaVideo && cinemaVideo.duration) {
+			zeitBreite(cinemaVideo.duration);
 			cProg.style.width = (cinemaVideo.currentTime / cinemaVideo.duration) * 100 + "%";
 			cTime.textContent = `${fmt(cinemaVideo.currentTime)} / ${fmt(cinemaVideo.duration)}`;
 			cPlay.textContent = cinemaVideo.paused ? "play" : "pause";
