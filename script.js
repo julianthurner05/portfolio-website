@@ -639,6 +639,25 @@ const applyOrientation = (initial) => {
 applyOrientation(true);
 portraitMQ.addEventListener("change", () => applyOrientation(false));
 
+// Startpunkt: ein Video kann später als beim ersten Bild anfangen
+// (data-start, für die Hochformat-Fassung data-portrait-start, in
+// Sekunden). Dorthin springt es, sobald es geladen wird, und dorthin geht
+// es zurück, wenn es wieder von vorn beginnt; sein Poster zeigt das Bild
+// an dieser Stelle. Die Schleife am Ende läuft über das ganze Video
+const startOf = (v) => Number(v.getAttribute("src") === v.dataset.portrait ? v.dataset.portraitStart : v.dataset.start) || 0;
+// (noch nicht geladen zählt als am Start: es springt beim Laden hin)
+const amStart = (v) => !v.readyState || Math.abs(v.currentTime - startOf(v)) < 0.01;
+const zumStart = (v) => {
+	if (!amStart(v)) v.currentTime = startOf(v);
+};
+document.addEventListener(
+	"loadedmetadata",
+	(e) => {
+		if (e.target.tagName === "VIDEO" && startOf(e.target)) zumStart(e.target);
+	},
+	true
+);
+
 // Safari bei sehr großen Fenstern: Grafikebenen über 2048 Punkte (iPhone
 // und iPad: 1280) zerlegt es in Kacheln und malt bei einer Fahrt vorab nur
 // die Kacheln der ersten 100 ms — der Rest kam zu spät, vom hereinfahrenden
@@ -796,9 +815,9 @@ for (const sl of document.querySelectorAll(".slider")) {
 			if (k === keep || f.hasAttribute("data-clone")) return;
 			const v = f.querySelector("video");
 			const fr = f.querySelector(".work-frame");
-			if (!v || v.vorlauf || (!v.currentTime && !fr?.live)) return;
+			if (!v || v.vorlauf || (amStart(v) && !fr?.live)) return;
 			v.pause();
-			v.currentTime = 0;
+			zumStart(v);
 			if (fr) {
 				fr.live = 0;
 				fr.redraw?.();
@@ -1566,20 +1585,29 @@ if (cBar) {
 	// iOS Videos, die nicht laufen, gar nicht lädt; dafür ist das Projekt
 	// solange sichtbar (.vorlauf), denn Safari spielt nur Sichtbares. Eins
 	// nach dem anderen, die Nachbarn zuerst
-	const VORRAT = 4; // Sekunden ab Anfang
+	const VORRAT = 4; // Sekunden ab dem Startpunkt
 	const vorlaufAus =
 		!document.querySelector(".lader") ||
 		document.documentElement.classList.contains("geladen") ||
 		!!navigator.connection?.saveData;
 	let vorlaufAn = false;
 	const erledigt = new Set();
-	const puffer = (v) => (v.buffered.length ? Math.min(1, v.buffered.end(0) / Math.min(VORRAT, v.duration || VORRAT)) : 0);
+	// geladen ab dem Startpunkt (siehe startOf): der Abschnitt, in dem er
+	// liegt — springt ein Video hin, lädt Safari oft erst dort weiter
+	const puffer = (v) => {
+		const s = startOf(v);
+		const b = v.buffered;
+		for (let k = 0; k < b.length; k++) {
+			if (b.start(k) <= s + 0.1 && b.end(k) > s) return Math.min(1, (b.end(k) - s) / Math.min(VORRAT, (v.duration || Infinity) - s));
+		}
+		return 0;
+	};
 	const genug = (v) => !!v.error || (v.readyState >= 3 && puffer(v) >= 0.97);
 	const anfang = (v) => {
 		v.vorlauf = false;
 		v.closest(".hero")?.classList.remove("vorlauf");
 		v.pause();
-		if (v.currentTime) v.currentTime = 0;
+		zumStart(v);
 		const fr = v.closest(".work-frame");
 		if (fr) {
 			fr.live = 0;
@@ -1649,7 +1677,7 @@ if (cBar) {
 			if (m0.tagName !== "VIDEO") jetzt = bild ? 1 : 0;
 			else {
 				// läuft: mit Effekt erst, wenn die Leinwand Videobilder zeigt
-				const laeuft = fr0.live !== undefined ? fr0.live > 1 : !m0.paused && m0.currentTime > 0.1;
+				const laeuft = fr0.live !== undefined ? fr0.live > 1 : !m0.paused && m0.currentTime > startOf(m0) + 0.1;
 				// nach dem Standbild bleibt ein Video, das spielen soll, nur
 				// pausiert, wenn der Browser es nicht lässt (Stromsparmodus)
 				let gesperrt = false;
