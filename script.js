@@ -5,6 +5,27 @@ const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 // Mal neu)
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 
+// Menü am Handy (styles.css, .menu): "Menü" rollt die Punkte von oben
+// herunter; "Schließen", ein Tipp daneben oder Escape rollt sie wieder hoch
+const menuBtn = document.querySelector(".menu-btn");
+if (menuBtn) {
+	const menu = (auf) => {
+		document.body.classList.toggle("menu-open", auf);
+		menuBtn.setAttribute("aria-expanded", String(auf));
+		menuBtn.textContent = auf ? "Schließen" : "Menü";
+	};
+	menuBtn.addEventListener("click", () => menu(!document.body.classList.contains("menu-open")));
+	addEventListener("keydown", (e) => {
+		if (e.key === "Escape") menu(false);
+	});
+	document.addEventListener("pointerdown", (e) => {
+		if (document.body.classList.contains("menu-open") && !e.target.closest?.(".topbar")) menu(false);
+	});
+	// breiter geworden (Laptop-Leiste) oder mit Zurück wiedergekommen: zu
+	matchMedia("(max-width: 760px)").addEventListener("change", (m) => !m.matches && menu(false));
+	addEventListener("pageshow", () => menu(false));
+}
+
 // Escape schließt offene Infobox-Panels
 addEventListener("keydown", (e) => {
 	if (e.key !== "Escape") return;
@@ -365,7 +386,7 @@ if (dot && ring && matchMedia("(pointer: fine)").matches) {
 			dot.style.opacity = "1";
 			ring.style.opacity = "1";
 		}
-		document.body.classList.toggle("cursor-hover", !!e.target.closest("a, button"));
+		document.body.classList.toggle("cursor-hover", !!e.target.closest?.("a, button"));
 		if (reduceMotion) {
 			place(dot, px, py);
 			place(ring, px, py);

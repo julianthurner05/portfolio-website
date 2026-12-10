@@ -116,6 +116,75 @@ body.listening {
 .topbar a[aria-current="page"] {
 	font-weight: 700;
 }
+/* Menü: am Laptop stehen die Punkte wie gehabt in der Leiste (.menu ist
+   dann kein eigener Kasten); am Handy steht nur "Menü", und die Punkte
+   rollen als Rollo von oben herunter (script.js, body.menu-open). Live
+   (nur der Name, .solo) gibt es beides nicht */
+.menu {
+	display: contents;
+}
+.menu-btn,
+.solo .menu {
+	display: none;
+}
+@media (max-width: 760px) {
+	.menu-btn {
+		display: block;
+		border: 0;
+		background: none;
+		color: inherit;
+		font: inherit;
+		padding: 0;
+		cursor: pointer;
+	}
+	.solo .menu-btn {
+		display: none;
+	}
+	/* das Rollo: liegt in der Leiste unter Name und Knopf (z-index -1),
+	   über der Seite; rollt von oben auf und wieder ein */
+	.menu {
+		display: grid;
+		justify-items: start;
+		gap: 0.15em;
+		position: fixed;
+		inset: 0 0 auto 0;
+		z-index: -1;
+		padding: calc(var(--pad) + 4.5rem) var(--pad) calc(var(--pad) + 2rem);
+		background: var(--paper);
+		color: var(--black);
+		/* feine Kante unten, damit das Rollo nicht in der Seite verschwimmt */
+		border-bottom: var(--line) solid currentColor;
+		font-size: clamp(2.2rem, 10vw, 3rem);
+		line-height: 1.1;
+		letter-spacing: -0.02em;
+		clip-path: inset(0 0 100% 0);
+		visibility: hidden;
+		transition: clip-path 0.55s cubic-bezier(0.33, 1, 0.36, 1), visibility 0s 0.55s;
+	}
+	.menu-open .menu {
+		clip-path: inset(0);
+		visibility: visible;
+		transition: clip-path 0.55s cubic-bezier(0.33, 1, 0.36, 1);
+	}
+	.topbar .menu nav {
+		position: static;
+		transform: none;
+		display: grid;
+		justify-items: start;
+		gap: 0.15em;
+	}
+	/* auf den Bildern der Design-Seite dunkel wie die Seite */
+	body:has(.media-hero) .menu {
+		background: var(--black);
+		color: #fff;
+	}
+}
+@media (max-width: 760px) and (prefers-reduced-motion: reduce) {
+	.menu,
+	.menu-open .menu {
+		transition: none;
+	}
+}
 
 /* Arbeiten: Scroll-Container, in dem jede Sektion einrastet */
 main.snap {
@@ -1337,17 +1406,12 @@ body.cinema .cinema-bar {
 	display: grid;
 	align-items: center;
 }
-.c-track::before {
-	content: "";
-	height: 2px;
-	background: rgba(255, 255, 255, 0.35);
-	grid-area: 1 / 1;
-}
+/* nur der Fortschritt, weiß, ohne blasse Linie dahinter */
 .c-prog {
 	grid-area: 1 / 1;
 	height: 2px;
 	width: 0%;
-	background: var(--red);
+	background: #fff;
 }
 /* Ziffern proportional; die Breite legt script.js für die breiteste Zeit
    des Films fest, damit die Linie davor nicht zuckt */
@@ -1409,17 +1473,12 @@ body.cinema .cinema-bar {
 	display: grid;
 	align-items: center;
 }
-.c-track::before {
-	content: "";
-	height: 2px;
-	background: rgba(255, 255, 255, 0.35);
-	grid-area: 1 / 1;
-}
+/* nur der Fortschritt, weiß, ohne blasse Linie dahinter */
 .c-prog {
 	grid-area: 1 / 1;
 	height: 2px;
 	width: 0%;
-	background: var(--red);
+	background: #fff;
 }
 /* Ziffern proportional; die Breite legt script.js für die breiteste Zeit
    des Films fest, damit die Linie davor nicht zuckt */

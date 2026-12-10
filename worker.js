@@ -92,6 +92,9 @@ async function designSeite(request, env, url) {
 		.on("html", { element: (el) => el.setAttribute("class", "solo") })
 		.on("header.topbar nav", { element: (el) => el.remove() })
 		.on("header.topbar > a", { element: (el) => el.remove() })
+		// Menü (Punkte und am Handy der Knopf dazu)
+		.on("header.topbar .menu", { element: (el) => el.remove() })
+		.on("header.topbar .menu-btn", { element: (el) => el.remove() })
 		.on("title", { element: (el) => el.setInnerContent("Julian Thurner") })
 		.transform(new Response(res.body, { status: res.status, headers }));
 }
