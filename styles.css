@@ -287,8 +287,11 @@ body:has(main.deck) .topbar {
 html.bars body:has(main.deck) .topbar {
 	padding-top: calc(var(--pad) + max(var(--sb), env(safe-area-inset-top)));
 }
+/* unten so weit vom Rand wie links und rechts: die Fläche des Knopfs
+   (32 px) reicht 9,5 px unter sein Zeichen, um die rückt die Leiste nach
+   unten — so steht das Zeichen genau --pad über dem Rand */
 body:has(main.deck) .cinema-bar {
-	bottom: calc(var(--pad) + env(safe-area-inset-bottom));
+	bottom: calc(var(--pad) - 9.5px + env(safe-area-inset-bottom));
 }
 body:has(main.deck) .cinema-close {
 	top: max(var(--pad), env(safe-area-inset-top));
@@ -863,11 +866,13 @@ body.listening .track.current {
 .slides figure.faehrt {
 	visibility: visible;
 }
-/* Medien vollformatig: jedes Bild füllt den ganzen Viewport */
+/* Medien vollformatig: jedes Bild füllt den ganzen Viewport. Der Rahmen
+   deckt genau das Projekt, unabhängig vom Medium: im Fluss machte ein
+   16:9-Video in einem breiteren Fenster ihn höher als den Bildschirm,
+   und es wurde nur unten abgeschnitten statt mittig (auch im Kino) */
 .work-frame {
-	position: relative;
-	width: 100%;
-	height: 100%;
+	position: absolute;
+	inset: 0;
 }
 .work-frame img,
 .work-frame video {
