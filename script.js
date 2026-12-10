@@ -2174,7 +2174,7 @@ const statusleiste = (() => {
 	} catch {}
 	const MIN = reduceMotion ? 0 : erst ? 6000 : 500;
 	const MAX = 15000;
-	const RUHE = reduceMotion ? 0 : 1000; // ms, bis sich der Effekt herausgedreht hat
+	const RUHE = reduceMotion ? 0 : 2000; // ms, bis sich der Effekt herausgedreht hat
 	const DREH_ZAHL = 0.15; // Anteil der Drehung bei der Zahl (das Bild darunter: voll)
 	// Wie weit die Zahl nach t ms höchstens sein darf (0 … 1, bei MIN genau
 	// 1): sie hält bei 0, springt in kurzen Schüben weiter und bleibt
@@ -2280,7 +2280,9 @@ const statusleiste = (() => {
 			uniform float aspect;
 			uniform vec2 px;
 			uniform float amt;
-			uniform float zeit;
+			// wie stark sich der Wirbel dreht (Script: schwingt beim Zählen
+			// langsam, zieht gegen 100 ganz an)
+			uniform float welle;
 			// Überstand der Leinwand über die Fläche (Anteil je Seite): darüber
 			// liegt eine leichte CSS-Unschärfe, die am Rand sonst ins Schwarze zöge
 			uniform vec2 rand;
@@ -2311,9 +2313,6 @@ const statusleiste = (() => {
 			${ebene("zahlEbene", "ziffern")}
 			void main() {
 				vec2 q = v * (1.0 + 2.0 * rand) - rand;
-				// der Wirbel schwingt langsam (zeit steht still, sobald es sich
-				// herausdreht)
-				float welle = 0.25 + 0.11 * sin(zeit * 0.9);
 				vec3 col = vec3(20.0 / 255.0);
 				if (zahlA > 0.0) {
 					vec3 z = zahlEbene(q, mitte, mix(0.02, welle * dreh, amt), mix(0.006, 0.25 * dreh, amt));
@@ -2358,7 +2357,7 @@ const statusleiste = (() => {
 	const uAspect = U("aspect");
 	const uPx = U("px");
 	const uAmt = U("amt");
-	const uZeit = U("zeit");
+	const uWelle = U("welle");
 	const uRand = U("rand");
 	const uStark = U("stark");
 	const uDreh = U("dreh");
@@ -2374,7 +2373,7 @@ const statusleiste = (() => {
 	// um das Dreifache über den Rand (--rand), damit die Unschärfe dort
 	// nicht ins Schwarze zieht
 	let randPx = -1;
-	const zeichneBild = (amt, zeit, zahlA) => {
+	const zeichneBild = (amt, welle, zahlA) => {
 		const W = el.clientWidth;
 		const H = el.clientHeight;
 		if (!zahlDa || !W || !H) return;
@@ -2393,7 +2392,7 @@ const statusleiste = (() => {
 		gl.uniform1f(uAspect, W / H);
 		gl.uniform2f(uPx, 1 / W, 1 / H);
 		gl.uniform1f(uAmt, amt);
-		gl.uniform1f(uZeit, zeit);
+		gl.uniform1f(uWelle, welle);
 		gl.uniform2f(uRand, M / W, M / H);
 		gl.uniform1f(uStark, Math.min(W, H) * 0.04);
 		gl.uniform1f(uDreh, DREH_ZAHL);
@@ -2626,11 +2625,15 @@ const statusleiste = (() => {
 				zeichneZahl(String(zahl));
 			}
 			const zahlA = ruhigAb ? Math.max(0, 1 - k * 2.5) : 1;
-			// beim Zählen schwingt der Wirbel langsam; danach steht die Welle
-			// still, damit sich beim Herausdrehen alles nur in eine Richtung
-			// dreht
+			// beim Zählen schwingt der Wirbel langsam; ab 80 % zieht er bis
+			// ganz an, damit er sich bei 100 sichtbar gerade dreht, egal wo
+			// die Welle gerade steht (sonst stand sie nach 6 s fast gerade).
+			// Danach steht sie still: beim Herausdrehen dreht sich alles nur
+			// in eine Richtung
 			const zeit = reduceMotion ? 0 : ((ruhigAb || now) - t0) / 1000;
-			zeichneBild(amt, zeit, zahlA);
+			const welle = 0.25 + 0.11 * Math.sin(zeit * 0.9);
+			const an = Math.min(1, Math.max(0, (d - 0.8) / 0.2));
+			zeichneBild(amt, welle + (0.36 - welle) * an * an * (3 - 2 * an), zahlA);
 		}
 		if (ruhigAb && k >= 1) return;
 		requestAnimationFrame(schritt);
@@ -2645,11 +2648,12 @@ const statusleiste = (() => {
 	};
 	const auf = () => {
 		el.classList.add("auf");
-		// danach ganz raus: Safari zählt feste Flächen am Rand sonst als Leiste
+		// danach ganz raus (nach dem Ausblenden, styles.css: 1,6 s): Safari
+		// zählt feste Flächen am Rand sonst als Leiste
 		setTimeout(() => {
 			el.remove();
 			obenAus?.();
-		}, 900);
+		}, 1700);
 	};
 	requestAnimationFrame(schritt);
 })();
