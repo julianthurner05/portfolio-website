@@ -2118,10 +2118,11 @@ const statusleiste = (() => {
 // stärker). Ist alles da, dreht sich der Effekt heraus, die Zahl blendet
 // aus, und das Ladebild blendet dabei direkt auf die fertige Seite über
 // (auf der Design-Seite läuft darunter schon das erste Video).
-// Beim ersten Besuch je Sitzung zählt es mindestens 5 s lang hoch, auch
+// Beim ersten Besuch je Sitzung zählt es mindestens 6 s lang hoch, auch
 // wenn schon alles da ist: die Animation soll man sehen. Dabei nie
-// gleichmäßig, sondern in Schüben, und dazwischen bleibt die Zahl kurz
-// stehen (takt); nach spätestens 15 s geht es auf jeden Fall auf
+// gleichmäßig, sondern in Schüben, und dazwischen bleibt die Zahl bei
+// jedes Mal anderen, ungleich verteilten Zahlen stehen (takt); nach
+// spätestens 15 s geht es auf jeden Fall auf
 // (dann dreht sich an noch ladenden Videos der kleine Ladering). Ist es
 // einmal aufgegangen, kommt es in dieser Sitzung nicht wieder (Musik und
 // zurück, neu laden): dann liegt alles im Browser-Cache bzw. die Videos
@@ -2171,35 +2172,40 @@ const statusleiste = (() => {
 		erst = !sessionStorage.getItem("lader");
 		sessionStorage.setItem("lader", "1");
 	} catch {}
-	const MIN = reduceMotion ? 0 : erst ? 5000 : 500;
+	const MIN = reduceMotion ? 0 : erst ? 6000 : 500;
 	const MAX = 15000;
 	const RUHE = reduceMotion ? 0 : 1000; // ms, bis sich der Effekt herausgedreht hat
 	const DREH_ZAHL = 0.15; // Anteil der Drehung bei der Zahl (das Bild darunter: voll)
 	// Wie weit die Zahl nach t ms höchstens sein darf (0 … 1, bei MIN genau
 	// 1): sie hält bei 0, springt in kurzen Schüben weiter und bleibt
-	// dazwischen stehen, einmal deutlich länger. Haltepunkte und Dauern
-	// sind bei jedem Laden andere. Ist das Laden langsamer, zählt der echte
-	// Stand
+	// dazwischen stehen, mal kurz, einmal lange. Bei welchen Zahlen und wie
+	// lange, ist bei jedem Laden anders. Ist das Laden langsamer, zählt der
+	// echte Stand
 	const takt = (() => {
 		if (!MIN) return () => 1;
 		const zufall = (a, b) => a + Math.random() * (b - a);
-		// Haltepunkte: 0, dazwischen 3 bis 5 (bei kurzem MIN nur einer), 1
-		const k = MIN < 2000 ? 1 : 3 + Math.floor(Math.random() * 3);
-		const teile = Array.from({ length: k + 1 }, () => zufall(0.6, 1.4));
-		const summe = teile.reduce((a, b) => a + b, 0);
-		const stopps = [0];
-		for (const x of teile) stopps.push(stopps[stopps.length - 1] + x / summe);
-		stopps[k + 1] = 1;
+		const summe = (xs) => xs.reduce((a, b) => a + b, 0);
+		// Haltepunkte: 0, dazwischen 4 bis 6 zufällige Zahlen (bei kurzem MIN
+		// nur eine) ohne jede Ordnung — mal dicht beieinander, mal weit
+		// auseinander, nur nie näher als 3 —, zuletzt 100
+		const k = MIN < 2000 ? 1 : 4 + Math.floor(Math.random() * 3);
+		let zahlen = [];
+		for (let versuch = 0; versuch < 50; versuch++) {
+			zahlen = Array.from({ length: k }, () => 3 + Math.floor(Math.random() * 95)).sort((a, b) => a - b);
+			if (zahlen.every((z, i) => !i || z - zahlen[i - 1] >= 3)) break;
+		}
+		// eine halbe Stelle darüber, damit genau diese Zahl dasteht
+		const stopps = [0, ...zahlen.map((z) => (z + 0.5) / 100), 1];
 		// Schübe: je weiter, desto länger, zusammen höchstens 40 % von MIN
 		let schuebe = stopps.slice(1).map((s, i) => Math.max(120, (s - stopps[i]) * 1400));
-		const zug = Math.min(1, (0.4 * MIN) / schuebe.reduce((a, b) => a + b, 0));
+		const zug = Math.min(1, (0.4 * MIN) / summe(schuebe));
 		schuebe = schuebe.map((x) => x * zug);
-		// den Rest teilen sich die Halte; der bei 0 ist kurz, einer lang
+		// den Rest teilen sich die Halte: der bei 0 kurz, einer lang, die
+		// anderen mal kaum, mal deutlich
 		const lang = 1 + Math.floor(Math.random() * k);
-		const gewichte = schuebe.map((_, i) => (i === 0 ? 0.5 : i === lang ? 2 : zufall(0.6, 1.4)));
-		const rest = MIN - schuebe.reduce((a, b) => a + b, 0);
-		const gsumme = gewichte.reduce((a, b) => a + b, 0);
-		const halte = gewichte.map((g) => (rest * g) / gsumme);
+		const gewichte = schuebe.map((_, i) => (i === 0 ? zufall(0.3, 0.6) : i === lang ? zufall(1.6, 2.2) : zufall(0.25, 1.3)));
+		const rest = MIN - summe(schuebe);
+		const halte = gewichte.map((g) => (rest * g) / summe(gewichte));
 		return (t) => {
 			let a = 0;
 			for (let i = 0; i <= k; i++) {
