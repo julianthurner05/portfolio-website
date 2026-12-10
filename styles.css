@@ -529,9 +529,10 @@ body.listening .track.current {
 .tracks {
 	list-style: none;
 	margin: 0;
-	/* Puffer oben und unten: jede Zeile kann per Scrollen exakt in
-	   der Bildschirmmitte stehen, auch die erste und die letzte */
-	padding: max(0px, calc(50svh - 8rem)) 0 50svh;
+	/* oben beginnt die Liste gleich unter der Menüleiste (beim Abspielen
+	   fährt die Zeile in die Mitte); unten Puffer, damit auch die letzten
+	   Zeilen per Scrollen mittig stehen bleiben können (Pause) */
+	padding: max(2.6rem, 21svh) 0 50svh;
 	display: grid;
 	gap: clamp(1.2rem, 4.5vh, 3rem);
 }
@@ -543,7 +544,7 @@ body.listening .track.current {
 	gap: 2rem;
 }
 .t-title {
-	font-size: clamp(1.9rem, 5vw, 4.2rem);
+	font-size: clamp(2.2rem, 6vw, 5rem);
 	letter-spacing: -0.02em;
 	line-height: 1.1;
 }

@@ -224,8 +224,11 @@ if (trackList.length) {
 		};
 	}
 	let moveTimer = 0;
+	// Scrollposition beim Losspielen (solange kann man nicht scrollen)
+	let scrollVorher = 0;
 	const enterListening = (li) => {
 		ensureViz();
+		if (!document.body.classList.contains("listening")) scrollVorher = scrollY;
 		li.classList.add("current");
 		document.body.classList.add("listening");
 		if (lenis) lenis.stop();
@@ -250,15 +253,17 @@ if (trackList.length) {
 		document.body.classList.remove("listening");
 		document.body.classList.remove("viz-in");
 		// Scroll-Ausgleich nur, wenn die Zeile schon eingefahren war
-		if (cur && cur.style.transform) {
+		let y = 0;
+		for (let el = cur; el; el = el.offsetParent) y += el.offsetTop;
+		const top = cur ? Math.round(y + cur.offsetHeight / 2 - innerHeight / 2) : 0;
+		// Zeilen oben in der Liste (sie beginnt oben) können nicht mittig
+		// stehen bleiben: die fahren unten einfach zurück an ihren Platz
+		if (cur && cur.style.transform && top > 0) {
 			// Die Zeile bleibt optisch stehen: Transform fällt ohne
 			// Übergang weg, dafür springt der Scroll an die Stelle, an
 			// der ihre natürliche Position genau mittig liegt
-			let y = 0;
-			for (let el = cur; el; el = el.offsetParent) y += el.offsetTop;
 			cur.style.transition = "none";
 			cur.style.transform = "";
-			const top = Math.round(y + cur.offsetHeight / 2 - innerHeight / 2);
 			if (lenis) {
 				lenis.start();
 				lenis.scrollTo(top, { immediate: true });
@@ -266,6 +271,10 @@ if (trackList.length) {
 				window.scrollTo({ top, behavior: "instant" });
 			}
 			requestAnimationFrame(() => (cur.style.transition = ""));
+		} else if (Math.abs(scrollY - scrollVorher) > 1) {
+			// unterwegs verrutscht (beim Klick): wieder an die alte Stelle
+			if (lenis) lenis.scrollTo(scrollVorher, { immediate: true, force: true });
+			else window.scrollTo({ top: scrollVorher, behavior: "instant" });
 		}
 		for (const li of trackList) {
 			li.classList.remove("current");
