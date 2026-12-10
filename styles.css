@@ -380,13 +380,13 @@ body.cinema .rundblick-tipp.zeigen {
 	opacity: 1;
 }
 /* Vollbild beim 360-Grad-Film (script.js, rundblick): zwei Pfeile schräg
-   nach außen (rechts oben, links unten), die Striche so kräftig wie die
-   des Kreuzes, links daneben. Das Kreuz ist 3,12rem
+   nach außen (rechts oben, links unten), 1,75 px wie das Kreuz, links
+   daneben. Das Kreuz ist 3,12rem
    breit (2rem Schrift: Zeichen 0,56em, links und rechts je 0,5em Rand);
    der Knopf reicht ein Stück in diesen Rand, so stehen die beiden Zeichen
    20 px auseinander. Außerhalb des 360-Grad-Films ganz weg */
 .cinema-voll {
-	--zeichen: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M9.5 2H14v4.5M14 2L9.5 6.5M6.5 14H2V9.5M2 14l4.5-4.5' fill='none' stroke='%23000' stroke-width='2'/%3E%3C/svg%3E");
+	--zeichen: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M9.5 2H14v4.5M14 2L9.5 6.5M6.5 14H2V9.5M2 14l4.5-4.5' fill='none' stroke='%23000' stroke-width='1.75'/%3E%3C/svg%3E");
 	position: fixed;
 	top: var(--pad);
 	right: calc(var(--pad) + 2.66rem);
@@ -1635,7 +1635,7 @@ body.cinema .cinema-bar {
 	z-index: 35;
 	border: 0;
 	background: none;
-	color: #fff;
+	color: transparent;
 	font: inherit;
 	font-size: 2rem;
 	line-height: 1;
@@ -1643,6 +1643,19 @@ body.cinema .cinema-bar {
 	opacity: 0;
 	pointer-events: none;
 	transition: opacity 0.8s ease;
+}
+/* das × als zwei feine Linien (SVG als Maske), 1,75 px wie das
+   Vollbild-Zeichen daneben; das Schriftzeichen bleibt unsichtbar stehen
+   und gibt die Fläche vor. Seine Mitte lag 1,6 px unter deren Mitte */
+.cinema-close::before {
+	--zeichen: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M2 2l12 12M14 2L2 14' fill='none' stroke='%23000' stroke-width='1.75'/%3E%3C/svg%3E");
+	content: "";
+	position: absolute;
+	inset: 0;
+	translate: 0 0.1rem;
+	background: #fff;
+	-webkit-mask: var(--zeichen) center / 16px 16px no-repeat;
+	mask: var(--zeichen) center / 16px 16px no-repeat;
 }
 body.cinema .cinema-bar {
 	position: fixed;
