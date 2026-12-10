@@ -769,20 +769,26 @@ body.listening .track.current {
 	inset: 0;
 	overflow: hidden;
 }
+/* Die Bilder liegen übereinander, zu sehen ist nur das aktuelle (.ist-da)
+   und beim Blättern das kommende (.faehrt); script.js lässt die beiden
+   einzeln fahren. Kein breites Band nebeneinander: Safari zeichnet so
+   breite Ebenen nur in Kacheln nahe am Sichtbaren und malte beim Fahren
+   die nachrückenden zu spät (Streifen am Rand) */
 .slides {
-	display: flex;
+	position: relative;
 	height: 100%;
-	transition: transform 0.7s cubic-bezier(0.33, 1, 0.36, 1);
-	/* bleibt eine eigene Grafikebene: die Nachbarbilder sind so schon
-	   gerastert, wenn sie hereinkommen, statt erst beim Losfahren */
-	will-change: transform;
 }
 .slides figure {
+	position: absolute;
+	inset: 0;
 	margin: 0;
-	flex: 0 0 100%;
-	height: 100%;
 	display: grid;
 	place-items: center;
+	visibility: hidden;
+}
+.slides figure.ist-da,
+.slides figure.faehrt {
+	visibility: visible;
 }
 /* Medien vollformatig: jedes Bild füllt den ganzen Viewport */
 .work-frame {
@@ -1233,16 +1239,7 @@ body:has(.media-hero) .topbar {
 	opacity: 0;
 	pointer-events: none;
 }
-@media (prefers-reduced-motion: reduce) {
-	.slides {
-		transition: none;
-	}
-}
-
 /* Kinomodus: alles blendet aus, Schwarz dahinter, Ton an */
-.slides figure {
-	position: relative;
-}
 /* "Film anschauen" steht in der Titelzeile links von "Mehr erfahren"
    und zeigt sich nur auf dem Bild mit dem Film */
 .film-btn {

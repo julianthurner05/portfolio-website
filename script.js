@@ -1,51 +1,5 @@
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-// Safari (WebKit, auch alle Browser auf dem iPhone) zeichnet große Ebenen
-// wie das Bildband eines Sliders nur in Kacheln nahe am Sichtbaren. Läuft
-// eine Bewegung allein auf der Grafikeinheit, malt es die nachrückenden
-// Kacheln zu spät: am vorderen Rand fehlt ein Streifen, man sieht die
-// Hintergrundfarbe. Dort bewegen wir Slider und Projektwechsel deshalb Bild
-// für Bild per Script (bildFuerBild), dann ist jedes Bild fertig gemalt
-const webkit = /^Apple/.test(navigator.vendor || "");
-// CSS-Kurve cubic-bezier(x1, y1, x2, y2) als Funktion 0…1 → 0…1
-const kurve = (x1, y1, x2, y2) => {
-	const b = (a1, a2, t) => 3 * a1 * t * (1 - t) * (1 - t) + 3 * a2 * t * t * (1 - t) + t * t * t;
-	return (x) => {
-		if (x <= 0) return 0;
-		if (x >= 1) return 1;
-		let lo = 0;
-		let hi = 1;
-		let t = x;
-		for (let k = 0; k < 24; k++) {
-			const bx = b(x1, x2, t);
-			if (Math.abs(bx - x) < 1e-5) break;
-			if (bx < x) lo = t;
-			else hi = t;
-			t = (lo + hi) / 2;
-		}
-		return b(y1, y2, t);
-	};
-};
-// ruft schritt(0…1 nach der Kurve) jedes Bild auf, bis dauer um ist; gibt
-// eine Funktion zum Abbrechen zurück
-const bildFuerBild = (dauer, ease, schritt, fertig) => {
-	const t0 = performance.now();
-	let id = 0;
-	let aus = false;
-	const lauf = (now) => {
-		if (aus) return;
-		const k = Math.min(1, (now - t0) / dauer);
-		schritt(ease(k));
-		if (k < 1) id = requestAnimationFrame(lauf);
-		else fertig?.();
-	};
-	id = requestAnimationFrame(lauf);
-	return () => {
-		aus = true;
-		cancelAnimationFrame(id);
-	};
-};
-
 // Zwischenspeicher für die Videos (sw.js): einmal geladen, bleiben sie
 // über Seitenwechsel und Besuche hinweg da (Safari lädt sie sonst jedes
 // Mal neu)
@@ -564,34 +518,48 @@ for (const sl of document.querySelectorAll(".slider")) {
 		slides.insertBefore(last, slides.firstChild);
 	}
 	let i = n > 1 ? 1 : 0;
-	// in Safari Bild für Bild (siehe oben), sonst als CSS-Übergang
-	const SLIDE_KURVE = kurve(0.33, 1, 0.36, 1);
-	let fahrtAus = null;
-	const set = (anim) => {
-		fahrtAus?.();
-		fahrtAus = null;
-		if (anim && webkit) {
-			const w = slides.clientWidth || 1;
-			const von = new DOMMatrixReadOnly(getComputedStyle(slides).transform).m41 || 0;
-			const bis = -i * w;
-			slides.style.transition = "none";
-			fahrtAus = bildFuerBild(
-				700,
-				SLIDE_KURVE,
-				(e) => (slides.style.transform = `translateX(${von + (bis - von) * e}px)`),
-				() => {
-					fahrtAus = null;
-					slides.style.transform = `translateX(-${i * 100}%)`;
-					slides.dispatchEvent(new Event("transitionend"));
-				}
-			);
-			return;
-		}
-		slides.style.transition = anim ? "" : "none";
-		slides.style.transform = `translateX(-${i * 100}%)`;
-		if (!anim) void slides.offsetWidth;
+	// Die Bilder liegen übereinander (styles.css), zu sehen ist Bild i.
+	// Beim Blättern fahren nur das alte und das neue Bild, jedes als eigene
+	// Animation auf der Grafikeinheit: so bereitet auch Safari das kommende
+	// Bild ganz vor, statt es beim Hereinfahren erst stückweise zu malen
+	const SLIDE_DAUER = 700;
+	const SLIDE_KURVE = "cubic-bezier(0.33, 1, 0.36, 1)";
+	const figs = () => slides.children;
+	const breite = () => slides.clientWidth || 1;
+	// Lage eines Bildes (px), wie sie gerade am Element steht (beim Wischen)
+	const lage = (f) => Number(/translateX\((-?[\d.]+)px\)/.exec(f?.style.transform || "")?.[1]) || 0;
+	let fahrten = [];
+	const stopp = () => {
+		for (const a of fahrten) a.cancel();
+		fahrten = [];
 	};
-	set(false);
+	// ohne Animation: nur Bild i zu sehen, alle an ihrem Platz
+	const set = () => {
+		stopp();
+		[...figs()].forEach((f, k) => {
+			f.classList.toggle("ist-da", k === i);
+			f.classList.remove("faehrt");
+			f.style.transform = "";
+		});
+	};
+	set();
+	// Bilder von einer Lage zur anderen fahren lassen ([Bild, von, bis] in px)
+	const fahre = (paare, fertig) => {
+		stopp();
+		let offen = paare.length;
+		for (const [f, von, bis] of paare) {
+			f.classList.add("faehrt");
+			f.style.transform = `translateX(${bis}px)`;
+			const a = f.animate([{ transform: `translateX(${von}px)` }, { transform: `translateX(${bis}px)` }], {
+				duration: SLIDE_DAUER,
+				easing: SLIDE_KURVE,
+			});
+			fahrten.push(a);
+			a.onfinish = () => {
+				if (--offen === 0) fertig();
+			};
+		}
+	};
 	// "Film anschauen" sitzt in der Titelzeile und zeigt sich nur,
 	// solange das Bild mit dem Film steht
 	const film = sl.closest(".hero")?.querySelector(".film-btn");
@@ -671,13 +639,10 @@ for (const sl of document.querySelectorAll(".slider")) {
 		clearTimeout(settleT);
 		if (!busy) return;
 		busy = false;
-		if (i === 0) {
-			i = n;
-			set(false);
-		} else if (i === n + 1) {
-			i = 1;
-			set(false);
-		}
+		// über die Kopie am Ende hinaus: ins Original springen (sieht gleich aus)
+		if (i === 0) i = n;
+		else if (i === n + 1) i = 1;
+		set();
 		syncVideos();
 		rewind(i);
 		showFilm(true);
@@ -687,7 +652,7 @@ for (const sl of document.querySelectorAll(".slider")) {
 		if (n < 2) return;
 		if (reduceMotion) {
 			i = ((i - 1 + d + n) % n) + 1;
-			set(false);
+			set();
 			syncVideos();
 			rewind(i);
 			showFilm(true);
@@ -698,46 +663,69 @@ for (const sl of document.querySelectorAll(".slider")) {
 		busy = true;
 		// "Film anschauen" nur ausblenden, wenn das kommende Bild keinen Film
 		// hat (Kopien zählen wie ihr Original) — sonst blinkt die Leiste
-		const next = slides.children[i + d];
+		const alt = figs()[i];
+		const next = figs()[i + d];
 		const nextFilm = next && (next.hasAttribute("data-film") || next.cloneOf?.hasAttribute("data-film"));
 		if (!nextFilm) showFilm(false);
 		else if (film) film.figure = next.cloneOf || next;
 		// schon beim Losfahren melden, welches Bild kommt (Seitenfarbe)
 		if (next) sl.dispatchEvent(new CustomEvent("slidestart", { bubbles: true, detail: next.cloneOf || next }));
 		i += d;
-		set(true);
-		// Rückfall, falls kein transitionend kommt (gedrosselter Tab, oder
-		// ein Wisch hat das Band schon genau ans Ziel gezogen)
-		settleT = setTimeout(settle, 800);
+		// das alte Bild fährt hinaus, das neue herein (beim Wischen von dort,
+		// wo der Finger sie gelassen hat)
+		const w = breite();
+		fahre(
+			[
+				[alt, lage(alt), -d * w],
+				[next, next.classList.contains("faehrt") ? lage(next) : d * w, 0],
+			],
+			settle
+		);
+		// Rückfall, falls das Ende nicht gemeldet wird (gedrosselter Tab)
+		settleT = setTimeout(settle, SLIDE_DAUER + 100);
 		// das kommende Video läuft schon beim Hereinschieben
 		syncVideos();
 	};
-	slides.addEventListener("transitionend", (e) => {
-		if (e.target === slides) settle();
-	});
 	sl.querySelector(".prev").addEventListener("click", () => go(-1));
 	sl.querySelector(".next").addEventListener("click", () => go(1));
-	// Wischen (Finger und Trackpad, siehe Projekt-Karussell): das Band
-	// folgt dem Finger und fährt beim Loslassen weiter oder zurück
+	// Wischen (Finger und Trackpad, siehe Projekt-Karussell): das Bild
+	// folgt dem Finger, das Nachbarbild kommt von der Seite mit, und beim
+	// Loslassen fahren sie weiter oder zurück
 	sl.step = go;
 	sl.drag = (dx) => {
 		if (n < 2 || busy || reduceMotion) return false;
-		fahrtAus?.();
-		fahrtAus = null;
-		const w = slides.clientWidth || 1;
-		slides.style.transition = "none";
-		slides.style.transform = `translateX(${-i * w + Math.max(-w, Math.min(w, dx))}px)`;
+		stopp();
+		const w = breite();
+		const x = Math.max(-w, Math.min(w, dx));
+		figs()[i].style.transform = `translateX(${x}px)`;
+		for (const [f, seite] of [
+			[figs()[i - 1], -1],
+			[figs()[i + 1], 1],
+		]) {
+			if (!f) continue;
+			const zeigen = seite > 0 ? x < 0 : x > 0;
+			f.classList.toggle("faehrt", zeigen);
+			f.style.transform = zeigen ? `translateX(${seite * w + x}px)` : "";
+		}
 		return true;
 	};
 	sl.release = (dx, v) => {
 		if (n < 2 || busy || reduceMotion) return;
-		const w = slides.clientWidth || 1;
+		const w = breite();
 		let d = 0;
 		// ein schneller Wisch reicht, sonst ein gutes Stück der Breite
 		if (Math.abs(v) > 0.3 && Math.abs(dx) > 20) d = v < 0 ? 1 : -1;
 		else if (Math.abs(dx) > w * 0.25) d = dx < 0 ? 1 : -1;
-		if (d) go(d);
-		else set(true);
+		if (d) return go(d);
+		// zurück an den Platz, das Nachbarbild wieder hinaus
+		const paare = [[figs()[i], lage(figs()[i]), 0]];
+		for (const [f, seite] of [
+			[figs()[i - 1], -1],
+			[figs()[i + 1], 1],
+		]) {
+			if (f?.classList.contains("faehrt")) paare.push([f, lage(f), seite * w]);
+		}
+		fahre(paare, set);
 	};
 }
 
@@ -1226,7 +1214,6 @@ if (cBar) {
 	// Geste antwortet und weich ausläuft
 	const DUR = reduceMotion ? 0 : 750;
 	const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
-	const DECK_KURVE = kurve(0.22, 1, 0.36, 1);
 	let cur = Math.max(0, heroes.findIndex((h) => "#" + h.id === location.hash));
 	let moving = false;
 
@@ -1599,18 +1586,13 @@ if (cBar) {
 		const to = heroes[next];
 		closeInfo(from);
 		moving = true;
-		let fahrtAus = null;
 		const done = () => {
-			fahrtAus?.();
 			cur = next;
 			to.classList.remove("is-moving");
 			mark();
 			for (const a of [...from.getAnimations(), ...to.getAnimations()]) {
 				if (a.id === "deck") a.cancel();
 			}
-			// in Safari standen die Lagen direkt am Element (Bild für Bild)
-			from.style.transform = "";
-			to.style.transform = "";
 			moving = false;
 			if (heroes[cur].id) history.replaceState(null, "", "#" + heroes[cur].id);
 		};
@@ -1622,32 +1604,17 @@ if (cBar) {
 		// das kommende Projekt spielt sein Video schon beim Hereinfahren
 		to.querySelector(".slider")?.syncVideos?.();
 		if (!DUR) return done();
+		const opts = { duration: DUR, easing: EASE, fill: "forwards", id: "deck" };
+		from.animate([{ transform: "translateY(0)" }, { transform: `translateY(${-dir * 100}%)` }], opts);
+		const a = to.animate([{ transform: `translateY(${dir * 100}%)` }, { transform: "translateY(0)" }], opts);
+		// Rückfall, falls der Browser das Ende nicht meldet (gedrosselter Tab)
 		let finished = false;
 		const finish = () => {
 			if (finished) return;
 			finished = true;
 			done();
 		};
-		if (webkit) {
-			// Safari: Bild für Bild (siehe ganz oben), sonst fehlt beim
-			// hereinfahrenden Projekt unten ein Streifen
-			to.style.transform = `translateY(${dir * 100}%)`;
-			fahrtAus = bildFuerBild(
-				DUR,
-				DECK_KURVE,
-				(e) => {
-					from.style.transform = `translateY(${-dir * 100 * e}%)`;
-					to.style.transform = `translateY(${dir * 100 * (1 - e)}%)`;
-				},
-				finish
-			);
-		} else {
-			const opts = { duration: DUR, easing: EASE, fill: "forwards", id: "deck" };
-			from.animate([{ transform: "translateY(0)" }, { transform: `translateY(${-dir * 100}%)` }], opts);
-			const a = to.animate([{ transform: `translateY(${dir * 100}%)` }, { transform: "translateY(0)" }], opts);
-			a.onfinish = finish;
-		}
-		// Rückfall, falls der Browser das Ende nicht meldet (gedrosselter Tab)
+		a.onfinish = finish;
 		setTimeout(finish, DUR + 150);
 	};
 
