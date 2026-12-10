@@ -57,7 +57,7 @@ for (const hero of document.querySelectorAll(".hero")) {
 // Mitte, das Visual blendet ein — erst dann setzt der Ton ein. Pause
 // lässt den Ton weich ausklingen, während die Liste wiederkommt. Ist
 // ein Stück zu Ende, geht es zurück zur Liste und dann von selbst mit
-// dem nächsten weiter
+// dem nächsten weiter, nach dem letzten wieder von oben
 const trackList = document.querySelectorAll(".track");
 if (trackList.length) {
 	const audio = new Audio();
@@ -337,9 +337,11 @@ if (trackList.length) {
 	};
 	// Pause: der Ton klingt so lange aus, wie die Liste zum Wiederkommen
 	// braucht (styles.css: 2,2 s). Zwischen zwei Stücken: zurück zur
-	// Liste (2,4 s), kurz stehen, dann das nächste
+	// Liste (2,4 s), kurz stehen, dann das nächste. Nach dem letzten
+	// gleitet die Liste nach oben (1,6 s), dann kommt das erste
 	const AUSKLANG = 2.2;
 	const ZWISCHEN = 3500;
+	const NACH_OBEN = 2000;
 	let lauf = 0; // zählt jedes Play und Pause mit: Verspätetes verfällt
 	let startT = 0;
 	let pauseT = 0;
@@ -452,9 +454,22 @@ if (trackList.length) {
 		current = null;
 		exitListening();
 		// Jukebox: erst zurück zur Liste, dann von selbst das nächste
-		const naechste = trackList[[...trackList].indexOf(li) + 1];
+		const alle = [...trackList];
+		const k = alle.indexOf(li) + 1;
 		const id = lauf;
-		if (naechste) weiterT = setTimeout(() => id === lauf && spiele(naechste), ZWISCHEN);
+		const weiter = () => id === lauf && spiele(alle[k % alle.length]);
+		if (k < alle.length) {
+			weiterT = setTimeout(weiter, ZWISCHEN);
+			return;
+		}
+		// nach dem letzten: die Liste gleitet wieder nach oben, dann geht
+		// es von vorn los
+		weiterT = setTimeout(() => {
+			if (id !== lauf) return;
+			if (lenis) lenis.scrollTo(0, { duration: 1.6 });
+			else window.scrollTo({ top: 0, behavior: reduceMotion ? "instant" : "smooth" });
+			weiterT = setTimeout(weiter, NACH_OBEN);
+		}, 2000);
 	});
 	for (const li of trackList) {
 		btnOf(li).addEventListener("click", () => {
