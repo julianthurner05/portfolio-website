@@ -1441,6 +1441,45 @@ if (cBar) {
 	});
 }
 
+// iPhone-Safari 26 beginnt die Seite unter der Statusleiste und meldet
+// dort keine Safe-Area (0). Wie hoch die Statusleiste ist, verrät Safari
+// nicht: das kommt aus der Bildschirmgröße des iPhones. Gebraucht von
+// allem, was bis ganz nach oben reichen soll (Design-Seite: html.bars,
+// Ladebild: html.lader-oben). Gibt { hoch, sb, h } zurück: steht das
+// Gerät aufrecht, Statusleiste über der Seite (0, wenn Safari sie selbst
+// meldet — dann liegt die Seite schon darunter), ganze Bildschirmhöhe;
+// null außerhalb von iPhone-Safari
+const statusleiste = (() => {
+	const ua = navigator.userAgent;
+	if (!/iPhone/.test(ua) || !/Safari\//.test(ua) || /CriOS|FxiOS|EdgiOS|OPiOS|GSA\//.test(ua) || navigator.standalone) return null;
+	const STATUS = {
+		"375x667": 20,
+		"375x812": 50,
+		"390x844": 47,
+		"393x852": 59,
+		"402x874": 62,
+		"414x896": 48,
+		"428x926": 47,
+		"430x932": 59,
+		"440x956": 62,
+	};
+	return () => {
+		const w = Math.min(screen.width, screen.height);
+		const h = Math.max(screen.width, screen.height);
+		const hoch = innerHeight > innerWidth;
+		if (!hoch) return { hoch, sb: 0, h };
+		// nur kurz zum Messen in der Seite (sie soll davon nicht länger werden)
+		const probe = document.createElement("div");
+		probe.style.cssText =
+			"position:absolute;top:0;left:0;width:1px;height:100lvh;padding-top:env(safe-area-inset-top);visibility:hidden;pointer-events:none";
+		document.body.appendChild(probe);
+		const env = parseFloat(getComputedStyle(probe).paddingTop) || 0;
+		const sb = env ? 0 : STATUS[`${w}x${h}`] ?? Math.min(70, Math.max(20, Math.round((h - probe.offsetHeight) / 2)));
+		probe.remove();
+		return { hoch, sb, h };
+	};
+})();
+
 // Design: die Projekte als endloses Karussell. Statt nativ zu scrollen
 // liegen alle Projekte übereinander; Rad, Trackpad, Pfeiltasten und
 // Wischen schieben das nächste herein — nach dem letzten kommt wieder
@@ -2017,46 +2056,21 @@ if (cBar) {
 		touch = null;
 	});
 
-	// iPhone-Safari 26 beginnt die Seite unter der Statusleiste und meldet
-	// dort keine Safe-Area (0). Damit Bilder und Videos trotzdem bis ganz
-	// nach oben reichen, steht die Seite um genau die Statusleiste
+	// iPhone-Safari 26 (siehe statusleiste): damit Bilder und Videos bis
+	// ganz nach oben reichen, steht die Seite um genau die Statusleiste
 	// gescrollt, und das Karussell ist so hoch wie der ganze Bildschirm
-	// (styles.css, html.bars). Wie hoch die Statusleiste ist, verrät
-	// Safari nicht: das kommt aus der Bildschirmgröße des iPhones
-	const ua = navigator.userAgent;
-	if (/iPhone/.test(ua) && /Safari\//.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS|GSA\//.test(ua) && !navigator.standalone) {
+	// (styles.css, html.bars)
+	if (statusleiste) {
 		const root = document.documentElement;
-		const STATUS = {
-			"375x667": 20,
-			"375x812": 50,
-			"390x844": 47,
-			"393x852": 59,
-			"402x874": 62,
-			"414x896": 48,
-			"428x926": 47,
-			"430x932": 59,
-			"440x956": 62,
-		};
-		const probe = document.createElement("div");
-		probe.style.cssText =
-			"position:absolute;top:0;left:0;width:1px;height:100lvh;padding-top:env(safe-area-inset-top);visibility:hidden;pointer-events:none";
-		document.body.appendChild(probe);
 		let sb = 0;
 		const pin = () => {
 			if (Math.abs(scrollY - sb) > 0.5) scrollTo(0, sb);
 		};
 		const fit = () => {
-			const w = Math.min(screen.width, screen.height);
-			const h = Math.max(screen.width, screen.height);
-			const upright = innerHeight > innerWidth;
-			root.classList.toggle("bars", upright);
-			sb = 0;
-			if (upright) {
-				const env = parseFloat(getComputedStyle(probe).paddingTop) || 0;
-				// meldet Safari die Statusleiste selbst, liegt die Seite schon darunter
-				if (!env) sb = STATUS[`${w}x${h}`] ?? Math.min(70, Math.max(20, Math.round((h - probe.offsetHeight) / 2)));
-				root.style.setProperty("--screen-h", `${h}px`);
-			}
+			const l = statusleiste();
+			root.classList.toggle("bars", l.hoch);
+			sb = l.sb;
+			if (l.hoch) root.style.setProperty("--screen-h", `${l.h}px`);
 			root.style.setProperty("--sb", `${sb}px`);
 			pin();
 		};
@@ -2119,6 +2133,35 @@ if (cBar) {
 	// das Script übernimmt: keine Notabschaltung per CSS mehr
 	el.style.animation = "none";
 	const deck = document.querySelector("main.deck");
+	// Musik und Text am iPhone: auch dort bis unter die Leisten wie auf der
+	// Design-Seite (die steht ohnehin um die Statusleiste gescrollt). Feste
+	// Flächen zeichnet Safari 26 nicht unter die Leisten: das Ladebild liegt
+	// deshalb oben in der Seite, die solange oben einen Rand in Höhe der
+	// Statusleiste bekommt und um genau ihn gescrollt steht (styles.css,
+	// html.lader-oben). Ist das Ladebild weg, fallen Rand und Scroll im
+	// selben Bild weg — der Inhalt bleibt, wo er war
+	let obenAus = null;
+	const leiste = !deck && statusleiste?.();
+	if (leiste?.hoch) {
+		const root = document.documentElement;
+		root.style.setProperty("--sb", `${leiste.sb}px`);
+		root.style.setProperty("--screen-h", `${leiste.h}px`);
+		root.classList.add("lader-oben");
+		const pin = () => {
+			if (Math.abs(scrollY - leiste.sb) > 0.5) scrollTo(0, leiste.sb);
+		};
+		pin();
+		addEventListener("scroll", pin, { passive: true });
+		addEventListener("load", pin);
+		obenAus = () => {
+			removeEventListener("scroll", pin);
+			removeEventListener("load", pin);
+			root.classList.remove("lader-oben");
+			root.style.removeProperty("--sb");
+			root.style.removeProperty("--screen-h");
+			scrollTo(0, 0);
+		};
+	}
 	const cv = el.querySelector(".lader-bild");
 	const wert = el.querySelector(".lader-wert");
 	let erst = true;
@@ -2556,7 +2599,10 @@ if (cBar) {
 	const auf = () => {
 		el.classList.add("auf");
 		// danach ganz raus: Safari zählt feste Flächen am Rand sonst als Leiste
-		setTimeout(() => el.remove(), 900);
+		setTimeout(() => {
+			el.remove();
+			obenAus?.();
+		}, 900);
 	};
 	requestAnimationFrame(schritt);
 })();

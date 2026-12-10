@@ -1148,6 +1148,21 @@ html:has(main.deck) .lader {
 	inset: 0 0 auto;
 	height: var(--deck-h);
 }
+/* Musik und Text am iPhone (script.js, html.lader-oben): genauso Teil
+   der Seite, vom oberen bis zum unteren Bildschirmrand. Die Seite bekommt
+   solange oben einen Rand in Höhe der Statusleiste und steht um ihn
+   gescrollt; die Zahl bleibt über der unteren Leiste (--below) */
+html.lader-oben {
+	--below: max(env(safe-area-inset-bottom), calc(var(--screen-h) + 12px - var(--sb) - 100dvh));
+}
+html.lader-oben body {
+	padding-top: var(--sb);
+}
+html.lader-oben .lader {
+	position: absolute;
+	inset: 0 0 auto;
+	height: calc(var(--screen-h) + 12px);
+}
 /* schon einmal geladen (design.html, Kopf): gar kein Ladebild */
 .geladen .lader {
 	display: none;
