@@ -958,11 +958,13 @@ body.hoer-frage-auf .hoer-frage-daneben {
    und Datum, rechts zwei Striche zum Anhalten (angehalten bleibt das
    Feld, mit einem Dreieck zum Weiterspielen); unten läuft der Stand als
    feine rote Linie mit. Ein Klick auf den Titel öffnet den Hörmodus
-   wieder. Es bleibt unter der Menüleiste (z-index 30) */
+   wieder. Es bleibt unter der Menüleiste (z-index 30). Auf den anderen
+   Seiten steht es genauso; auf der Design-Seite rückt es über Titel und
+   Knöpfe, wenn es nicht zwischen sie passt (script.js, --mini-hoch) */
 .hoer-mini {
 	position: fixed;
 	left: 50%;
-	bottom: max(var(--pad), env(safe-area-inset-bottom));
+	bottom: calc(max(var(--pad), env(safe-area-inset-bottom)) + var(--mini-hoch, 0px));
 	z-index: 29;
 	display: flex;
 	align-items: stretch;
@@ -976,13 +978,33 @@ body.hoer-frage-auf .hoer-frage-daneben {
 	opacity: 0;
 	visibility: hidden;
 	translate: -50% 0.75rem;
-	transition: opacity 0.5s ease, translate 0.5s ease, visibility 0s linear 0.5s;
+	transition: opacity 0.5s ease, translate 0.5s ease, bottom 0.6s cubic-bezier(0.33, 1, 0.36, 1), visibility 0s linear 0.5s;
 }
 .hoer-mini.an {
 	opacity: 1;
 	visibility: visible;
 	translate: -50% 0;
-	transition: opacity 0.6s ease 0.3s, translate 0.6s ease 0.3s;
+	transition: opacity 0.6s ease 0.3s, translate 0.6s ease 0.3s, bottom 0.6s cubic-bezier(0.33, 1, 0.36, 1);
+}
+/* wo das Feld ohne --mini-hoch stünde (script.js misst daran) */
+.hoer-mini-lot {
+	position: fixed;
+	left: 0;
+	bottom: max(var(--pad), env(safe-area-inset-bottom));
+	width: 0;
+	height: 0;
+	visibility: hidden;
+	pointer-events: none;
+}
+/* mit offenem Text (Info) sind Titel und Knöpfe weg: wieder ganz unten */
+html:has(main.deck .hero.open) .hoer-mini {
+	--mini-hoch: 0px;
+}
+/* im Kino: weg, solange der Film läuft (die Musik hält so lange an) */
+body.cinema .hoer-mini {
+	opacity: 0;
+	visibility: hidden;
+	transition: opacity 0.4s ease, visibility 0s linear 0.4s;
 }
 @media (max-width: 760px) {
 	.hoer-mini {
