@@ -755,7 +755,7 @@ body.listening .topbar {
 }
 /* ganz feine Linie zwischen zwei Titeln, mitten im Abstand: ein einziger
    Bildschirmpunkt (0,5px bei doppelter, ein Drittel bei dreifacher
-   Pixeldichte wie am iPhone), mit 0,15 Deckkraft. Im Hörmodus gehen die
+   Pixeldichte wie am iPhone), mit 0,3 Deckkraft. Im Hörmodus gehen die
    anderen Zeilen samt ihrer Linie weg; die über dem laufenden Titel
    blendet eigens aus */
 .track + .track::before {
@@ -765,7 +765,7 @@ body.listening .topbar {
 	right: 0;
 	top: calc(var(--abstand) / -2);
 	border-top: 0.5px solid currentColor;
-	opacity: 0.15;
+	opacity: 0.3;
 	pointer-events: none;
 	transition: opacity 2.2s ease;
 }
