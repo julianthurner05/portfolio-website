@@ -811,16 +811,16 @@ function seiteAn(welt) {
 			};
 
 			// Fünf Programme, je Track eines (Index modulo fünf) — alle aus
-			// ganz kleinen Punkten auf Schwarz (die Leinwand bleibt durchsichtig,
-			// das Schwarz liegt darunter), jedes in anderer Formation. Die
-			// Farben der Seite, aber sehr dunkel und gedeckt, alle etwa gleich
-			// hell: sie glimmen auf dem Schwarz nur, das Hellste bleibt der
-			// Titel. Die Punkte wachsen mit der Musik nur wenig, alles bewegt
-			// sich ruhig
-			const PAPER = "#3f3e3c", BLUE = "#28305a", RED = "#5a2c22", YELLOW = "#4d4226";
+			// vielen ganz kleinen Punkten auf Schwarz (die Leinwand bleibt
+			// durchsichtig, das Schwarz liegt darunter), jedes in anderer
+			// Formation. Die Farben der Seite, dunkel und gedeckt, alle etwa
+			// gleich hell (Blau eine Spur dunkler, es leuchtet sonst mehr): sie
+			// glimmen auf dem Schwarz, das Hellste bleibt der Titel. Die Punkte
+			// wachsen mit der Musik nur wenig, alles bewegt sich ruhig
+			const PAPER = "#4f4e4b", BLUE = "#3b4579", RED = "#773d30", YELLOW = "#5b4f2f";
 			const COLS = [BLUE, RED, YELLOW, PAPER];
-			// Ringe: vier Kreise aus Punkten um die Mitte, jeder dreht sich
-			// langsam in seine Richtung
+			// Ringe: acht Kreise aus Punkten um die Mitte, alle gleich dicht,
+			// jeder dreht sich langsam in seine Richtung (außen langsamer)
 			const kreise = () => {
 				let t = 0;
 				return {
@@ -829,24 +829,23 @@ function seiteAn(welt) {
 						s.clear();
 						const cx = s.width / 2, cy = s.height / 2;
 						const u = Math.min(s.width, s.height);
+						const lagen = [lv.low, lv.mid, lv.high];
 						t += 0.0007 + lv.low * 0.001;
 						s.noStroke();
-						const ringe = [
-							[0.16, BLUE, lv.low, 24, 1],
-							[0.28, RED, lv.mid, 38, -0.55],
-							[0.4, YELLOW, lv.high, 52, 0.35],
-							[0.52, PAPER, lv.mid, 68, -0.2],
-						];
-						for (const [rr, col, e, n, sp] of ringe) {
-							s.fill(col);
+						s.fill(PAPER);
+						s.circle(cx, cy, 1.6 + lv.low * 2.4);
+						for (let k = 0; k < 8; k++) {
+							const rr = 0.1 + k * 0.06;
+							const n = Math.round(rr * 320);
+							const sp = (k % 2 ? -1 : 1) * (1 - k * 0.1);
+							const e = lagen[k % 3];
+							s.fill(COLS[k % 4]);
 							for (let i = 0; i < n; i++) {
 								const a = t * sp * 5 + (i / n) * s.TWO_PI;
-								const w = bins[(i * 3) % bins.length] / 255;
-								s.circle(cx + Math.cos(a) * u * rr, cy + Math.sin(a) * u * rr, 1.6 + e * 2.4 + w * 2);
+								const w = bins[(i * 3 + k * 7) % bins.length] / 255;
+								s.circle(cx + Math.cos(a) * u * rr, cy + Math.sin(a) * u * rr, 1 + e * 1.4 + w * 1.2);
 							}
 						}
-						s.fill(PAPER);
-						s.circle(cx, cy, 2.5 + lv.low * 4);
 					},
 				};
 			};
@@ -861,8 +860,8 @@ function seiteAn(welt) {
 					draw(s, lv) {
 						s.clear();
 						const cx = s.width / 2, cy = s.height / 2;
-						const n = 340;
-						const weite = (Math.min(s.width, s.height) * 0.4) / Math.sqrt(n);
+						const n = 800;
+						const weite = (Math.min(s.width, s.height) * 0.42) / Math.sqrt(n);
 						t += 0.0005 + lv.low * 0.0008;
 						s.noStroke();
 						for (let i = 1; i <= n; i++) {
@@ -870,32 +869,34 @@ function seiteAn(welt) {
 							const r = weite * Math.sqrt(i);
 							const e = bins[Math.floor((i / n) * 64)] / 255;
 							s.fill(COLS[i % 4]);
-							s.circle(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 1.4 + e * 2.4);
+							s.circle(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 0.9 + e * 1.6);
 						}
 					},
 				};
 			};
 			// Raster: Punkte über den ganzen Bildschirm, jeder hört auf
-			// seinen Ton
+			// seinen Ton; die lange Seite hat gut 50 Punkte, die schmale
+			// mindestens 30
 			const raster = () => {
 				return {
 					init() {},
 					draw(s, lv) {
 						s.clear();
-						const n = 26, c = s.width / n, m = Math.ceil(s.height / c);
+						const n = Math.max(30, Math.round(s.width / (Math.max(s.width, s.height) / 52)));
+						const c = s.width / n, m = Math.ceil(s.height / c);
 						s.noStroke();
 						let k = 0;
 						for (let y = 0; y < m; y++)
 							for (let x = 0; x < n; x++) {
 								const e = bins[(k * 5) % bins.length] / 255;
 								s.fill(COLS[(x + y) % 4]);
-								s.circle(x * c + c / 2, y * c + c / 2, 1 + e * 3.5);
+								s.circle(x * c + c / 2, y * c + c / 2, 0.8 + e * 2.2);
 								k++;
 							}
 					},
 				};
 			};
-			// Wellen: sechs Reihen Punkte, jede eine ruhige Welle, die mit der
+			// Wellen: acht Reihen Punkte, jede eine ruhige Welle, die mit der
 			// Musik etwas höher schlägt und langsam weiterwandert
 			const wellen = () => {
 				let t = 0, hub = 0;
@@ -903,18 +904,18 @@ function seiteAn(welt) {
 					init() { t = 0; hub = 0; },
 					draw(s, lv) {
 						s.clear();
-						const rows = 6, n = 48;
+						const rows = 8, n = 96;
 						t += 0.008 + lv.mid * 0.01;
 						hub += (lv.mid - hub) * 0.04;
 						s.noStroke();
 						for (let r = 0; r < rows; r++) {
 							const y0 = (s.height * (r + 1)) / (rows + 1);
-							const amp = s.height * (0.01 + hub * 0.045) * (1 + r * 0.2);
+							const amp = s.height * (0.01 + hub * 0.045) * (1 + r * 0.12);
 							s.fill(COLS[r % 4]);
 							for (let i = 0; i <= n; i++) {
 								const x = (i / n) * s.width;
 								const e = bins[(i * 2 + r * 5) % 64] / 255;
-								s.circle(x, y0 + Math.sin(i * 0.32 + t * (1 + r * 0.15) + r) * amp, 1.4 + e * 2);
+								s.circle(x, y0 + Math.sin((i / n) * 15.4 + t * (1 + r * 0.15) + r) * amp, 1 + e * 1.3);
 							}
 						}
 					},
@@ -922,6 +923,7 @@ function seiteAn(welt) {
 			};
 			// Bahnen: Punkte auf Ellipsen um die Mitte, jede Bahn in ihrem Tempo
 			const orbits = () => {
+				const N = 200;
 				return {
 					init() {},
 					draw(s, lv) {
@@ -929,12 +931,13 @@ function seiteAn(welt) {
 						const cx = s.width / 2, cy = s.height / 2;
 						const u = Math.min(s.width, s.height);
 						s.noStroke();
-						for (let i = 0; i < 80; i++) {
-							const e = bins[i % bins.length] / 255;
-							const a = s.frameCount * (0.001 + i * 0.0002) + i;
-							const r = u * 0.05 + i * u * 0.0072;
+						for (let i = 0; i < N; i++) {
+							const f = i / N;
+							const e = bins[Math.floor(f * 100)] / 255;
+							const a = s.frameCount * (0.001 + f * 0.016) + i;
+							const r = u * (0.05 + f * 0.52);
 							s.fill(COLS[i % 4]);
-							s.circle(cx + Math.cos(a) * r, cy + Math.sin(a) * r * 0.75, 1.6 + e * 4);
+							s.circle(cx + Math.cos(a) * r, cy + Math.sin(a) * r * 0.75, 1 + e * 2.4);
 						}
 					},
 				};
