@@ -709,6 +709,29 @@ body.viz-in #viz {
 	opacity: 1;
 	transition: opacity 1.2s ease;
 }
+/* Linse: wie auf der Design-Seite wird zum Rand hin alles weich, an den
+   Kantenmitten wenig, in den Ecken am meisten, die Mitte bleibt scharf
+   — hier über der ganzen Musikseite. Liste, Schwarz, Visual, Name und
+   Datum liegen darunter; Menü, Playbar, Kreuz und Ladebild darüber,
+   scharf. Zwei Lagen: eine leichte Unschärfe, die vor dem Rand beginnt,
+   und eine stärkere nur zu den Ecken hin (zusammen etwa so viel wie der
+   Shader dort: 2 bis 7 Pixel) */
+.linse {
+	position: fixed;
+	inset: 0;
+	z-index: 10;
+	pointer-events: none;
+	-webkit-backdrop-filter: blur(2.5px);
+	backdrop-filter: blur(2.5px);
+	-webkit-mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, transparent 84%, #000 102%);
+	mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, transparent 84%, #000 102%);
+}
+.linse-ecken {
+	-webkit-backdrop-filter: blur(6px);
+	backdrop-filter: blur(6px);
+	-webkit-mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, transparent 102%, #000 138%);
+	mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, transparent 102%, #000 138%);
+}
 /* Rückweg (Pause) deutlich weicher als der Hinweg */
 .track {
 	transition: opacity 2.2s ease, transform 0.9s cubic-bezier(0.33, 1, 0.36, 1);
