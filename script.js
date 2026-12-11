@@ -495,6 +495,24 @@ if (trackList.length) {
 			else spiele(li, true);
 		});
 	}
+	// Kreuz rechts oben im Hörmodus (styles.css, .hoer-zu): hält an und
+	// führt zurück zur Liste, wie ein zweiter Klick auf die Zeile; Escape
+	// genauso. Danach steht der Fokus wieder auf der Zeile
+	const kreuz = document.createElement("button");
+	kreuz.type = "button";
+	kreuz.className = "hoer-zu";
+	kreuz.setAttribute("aria-label", "Schließen");
+	document.body.append(kreuz);
+	const zurueck = () => {
+		if (!aktiv) return;
+		const li = current;
+		aus();
+		if (li) btnOf(li).focus({ preventScroll: true });
+	};
+	kreuz.addEventListener("click", zurueck);
+	addEventListener("keydown", (e) => {
+		if (e.key === "Escape" && aktiv) zurueck();
+	});
 
 	// Jede Spur merkt sich ihren Stand für die Sitzung (sessionStorage):
 	// wer auf eine andere Seite geht und wiederkommt, findet die roten

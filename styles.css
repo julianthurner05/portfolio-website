@@ -790,6 +790,43 @@ body.listening .t-btn {
 	background: var(--red);
 	pointer-events: none;
 }
+/* Hörmodus: rechts oben ein Kreuz wie im Kino (gleiche Stelle, gleiches
+   feines Zeichen), schwarz über dem hellen Visual. Es kommt mit dem
+   Hörmodus und führt zurück zur Liste wie ein zweiter Klick auf die
+   Zeile (script.js; Escape auch) */
+.hoer-zu {
+	position: fixed;
+	top: max(var(--pad), env(safe-area-inset-top));
+	right: var(--pad);
+	z-index: 35;
+	width: 3.12rem;
+	height: 3.2rem;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--black);
+	opacity: 0;
+	visibility: hidden;
+	pointer-events: none;
+	transition: opacity 0.5s ease, visibility 0s linear 0.5s;
+	-webkit-tap-highlight-color: transparent;
+}
+.hoer-zu::before {
+	--zeichen: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M2 2l12 12M14 2L2 14' fill='none' stroke='%23000' stroke-width='1.75'/%3E%3C/svg%3E");
+	content: "";
+	position: absolute;
+	inset: 0;
+	translate: 0 0.1rem;
+	background: currentColor;
+	-webkit-mask: var(--zeichen) center / 16px 16px no-repeat;
+	mask: var(--zeichen) center / 16px 16px no-repeat;
+}
+body.listening .hoer-zu {
+	opacity: 1;
+	visibility: visible;
+	pointer-events: auto;
+	transition: opacity 1.1s ease;
+}
 
 @font-face {
 	font-family: "ABC Otto";
