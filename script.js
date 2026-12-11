@@ -498,6 +498,8 @@ const musik = (() => {
 		miniFokus: () => miniTitel.focus({ preventScroll: true }),
 		zustand: () => ({ current, geladen, aktiv, hinten }),
 		analyse: () => analyse,
+		// wie weit das Stück ist (Sekunden): danach wandeln sich die Visuals
+		zeit: () => audio.currentTime || 0,
 	};
 })();
 
@@ -811,32 +813,73 @@ function seiteAn(welt) {
 			};
 
 			// Fünf Programme, je Track eines (Index modulo fünf) — alle aus
-			// vielen ganz kleinen Punkten auf Schwarz (die Leinwand bleibt
-			// durchsichtig, das Schwarz liegt darunter), jedes in anderer
-			// Formation, jedes über den ganzen Bildschirm. Die Farben der
-			// Seite, dunkel und gedeckt, alle etwa gleich hell (Blau eine Spur
-			// dunkler, es leuchtet sonst mehr): sie glimmen auf dem Schwarz.
-			// Die Punkte wachsen mit der Musik nur wenig, alles bewegt sich
-			// ruhig
-			const PAPER = "#4f4e4b", BLUE = "#3b4579", RED = "#773d30", YELLOW = "#5b4f2f";
+			// sehr vielen, sehr kleinen Punkten auf Schwarz (die Leinwand
+			// bleibt durchsichtig, das Schwarz liegt darunter), jedes in
+			// anderer Formation, jedes über den ganzen Bildschirm, keines ganz
+			// gleichmäßig: jeder Punkt tanzt ein wenig aus der Reihe, manche
+			// fehlen, und welche aufleuchten, ist Zufall. Und jedes wandelt
+			// sich mit dem Stück (musik.zeit, in Sekunden: kommt man später
+			// wieder, steht es da, wo das Stück steht): die Ringe werden zu
+			// Blüten, aus der Spirale wachsen Speichen, das Raster wogt, die
+			// Wellen kreuzen sich, der Wirbel dreht sich auf und wieder zu;
+			// dazu wird alles mal ordentlicher, mal unruhiger. Die Farben der
+			// Seite, gedeckt, alle etwa gleich hell (Blau eine Spur dunkler,
+			// es leuchtet sonst mehr): so hell, dass ein Punkt aus einem
+			// einzigen Gerätepixel noch zu sehen ist; zusammen glimmen sie
+			// leise auf dem Schwarz. Leuchtet ein Punkt auf, wird er heller
+			// und etwas größer
+			const PAPER = "#767470", BLUE = "#5866b2", RED = "#b15b48", YELLOW = "#887646";
 			const COLS = [BLUE, RED, YELLOW, PAPER];
+			// dieselben, knapp ein Drittel zum Weiß hin: aufleuchtend
+			const LICHT = ["#8994c8", "#c88b7e", "#ab9e7d", "#9e9d9a"];
+			// Zufall, der bleibt: jeder Punkt hat seine eigenen Werte (wie weit
+			// er aus der Reihe tanzt, wie groß er ist, auf welchen Ton er hört,
+			// ab wann er aufleuchtet), fest für die ganze Seite, damit nichts
+			// flimmert. zu: 0 bis 1, ab: -1 bis 1; i: der Punkt, k: welcher Wert
+			const ZUFALL = new Float32Array(1 << 16).map(Math.random);
+			const zu = (i, k) => ZUFALL[(i + k * 16411) & 0xffff];
+			const ab = (i, k) => zu(i, k) * 2 - 1;
+			// sein Ton: einer der unteren sechzig, zufällig (0 bis 1)
+			const ton = (i) => bins[2 + ((zu(i, 1) * 58) | 0)] / 255;
+			// seine Größe ohne Musik (Durchmesser, CSS-Pixel)
+			const groesse = (i) => 0.45 + 0.35 * zu(i, 6);
+			// er leuchtet auf, wenn sein Ton laut genug ist (jeder hat seine
+			// eigene Schwelle), und ab und zu von selbst, ganz kurz, wie ein
+			// Funke
+			const leuchtet = (i, e, T) =>
+				e > 0.62 + 0.36 * zu(i, 2) || Math.sin(T * (0.6 + 1.6 * zu(i, 4)) + zu(i, 5) * 6.283) > 0.996;
+			// mal ordentlicher, mal unruhiger (0,2 bis 1)
+			const unruhe = (T, v) => 0.6 + 0.4 * Math.sin(T * 0.021 + v);
 			// Punkte gesammelt zeichnen: je Farbe ein Pfad und einmal füllen,
-			// so gehen auch ein paar tausend flüssig. Was neben dem Bildschirm
-			// läge, fällt weg. f: Farbe (Index in COLS), d: Durchmesser
+			// so gehen auch viele tausend flüssig. Ganz kleine werden Quadrate
+			// auf ganzen Gerätepixeln (ein, zwei Pixel): so klein sieht man
+			// keinen Unterschied zum Kreis, sie bleiben aber scharf und so
+			// hell wie ihre Farbe, statt über vier Pixel zu verschwimmen, und
+			// zeichnen sich viel schneller. Was neben dem Bildschirm läge,
+			// fällt weg. f: Farbe (Index in COLS), d: Durchmesser (CSS-Pixel),
+			// hell: aufleuchtend
 			const punkte = (s) => {
-				const pfade = COLS.map(() => new Path2D());
+				const pfade = [...COLS, ...LICHT].map(() => new Path2D());
 				const w = s.width, h = s.height;
+				const dpr = s.pixelDensity();
 				return {
-					dazu(f, x, y, d) {
+					dazu(f, x, y, d, hell) {
+						if (hell) d += 0.35;
 						const r = d / 2;
 						if (x < -r || y < -r || x > w + r || y > h + r) return;
-						pfade[f].moveTo(x + r, y);
-						pfade[f].arc(x, y, r, 0, 2 * Math.PI);
+						const p = pfade[hell ? f + 4 : f];
+						if (d < 1.4) {
+							const q = Math.max(1, Math.round(d * 0.886 * dpr));
+							p.rect(Math.round(x * dpr - q / 2) / dpr, Math.round(y * dpr - q / 2) / dpr, q / dpr, q / dpr);
+						} else {
+							p.moveTo(x + r, y);
+							p.arc(x, y, r, 0, 2 * Math.PI);
+						}
 					},
 					malen() {
 						const ctx = s.drawingContext;
 						for (let f = 0; f < pfade.length; f++) {
-							ctx.fillStyle = COLS[f];
+							ctx.fillStyle = f < 4 ? COLS[f] : LICHT[f - 4];
 							ctx.fill(pfade[f]);
 						}
 					},
@@ -845,9 +888,15 @@ function seiteAn(welt) {
 			// halbe Diagonale: so weit muss reichen, was von der Mitte ausgeht,
 			// damit auch die Ecken etwas haben
 			const halbDiag = (s) => Math.hypot(s.width, s.height) / 2;
-			// Ringe: Kreise aus Punkten um die Mitte bis in die Ecken, alle
-			// gleich dicht; jeder dreht sich in seine Richtung, alle gleich
-			// schnell an ihrem Umfang (außen also langsamer)
+			// wie viele Punkte: große Bildschirme bekommen mehr, aber gedämpft
+			// (mit der Wurzel der Fläche; bei 800 × 1025 genau 1), damit es
+			// auch auf 5K flüssig bleibt; kleine weniger
+			const dichte = (s) => Math.min(2.5, Math.max(0.5, Math.sqrt((s.width * s.height) / 820000)));
+			// Ringe: Kreise aus Punkten um die Mitte bis in die Ecken; jeder
+			// dreht sich in seine Richtung (außen langsamer). Im Wandel wellen
+			// sie sich zu Blüten, alle 40 Sekunden eine, jede mit anderer
+			// Blattzahl (drei bis sieben), und werden dazwischen wieder rund;
+			// die Mitte wandert langsam
 			const kreise = () => {
 				let t = 0;
 				return {
@@ -855,22 +904,34 @@ function seiteAn(welt) {
 					draw(s, lv) {
 						s.clear();
 						const P = punkte(s);
-						const cx = s.width / 2, cy = s.height / 2;
-						const R = halbDiag(s);
-						const RINGE = 14;
-						const dicht = R / 75;
+						const T = musik.zeit();
+						const w = s.width, h = s.height;
+						const cx = w / 2 + w * 0.08 * Math.sin(T * 0.031);
+						const cy = h / 2 + h * 0.06 * Math.sin(T * 0.023 + 1);
+						const R = Math.hypot(Math.max(cx, w - cx), Math.max(cy, h - cy));
+						const RINGE = Math.round(24 * Math.sqrt(dichte(s)));
+						const abstand = R / RINGE;
 						const lagen = [lv.low, lv.mid, lv.high];
+						const runde = T / 40;
+						const blaetter = 3 + ((Math.floor(runde) * 2) % 5);
+						const tiefe = 0.07 * Math.sin(Math.PI * (runde % 1)) ** 2;
+						const lage = T * 0.05;
+						const u = unruhe(T, 0);
 						t += 0.0007 + lv.low * 0.001;
-						P.dazu(3, cx, cy, 1.6 + lv.low * 2.4);
+						P.dazu(3, cx, cy, 1.2 + lv.low * 1.8, false);
+						let j = 0;
 						for (let k = 0; k < RINGE; k++) {
-							const r = (R * (k + 1)) / RINGE;
-							const n = Math.round((2 * Math.PI * r) / dicht);
-							const sp = (k % 2 ? -1 : 1) / (k + 1);
-							const e = lagen[k % 3];
-							for (let i = 0; i < n; i++) {
-								const a = t * sp * 5 + (i / n) * 2 * Math.PI;
-								const w = bins[(i * 3 + k * 7) % bins.length] / 255;
-								P.dazu(k % 4, cx + Math.cos(a) * r, cy + Math.sin(a) * r, 1 + e * 1.4 + w * 1.2);
+							const r0 = abstand * (k + 1);
+							// gleich dicht auf jedem Ring: jeder hat 38 Punkte mehr als der davor
+							const n = 38 * (k + 1);
+							const dreh = (t * 5 * (k % 2 ? -1 : 1)) / (k + 1);
+							const e0 = lagen[k % 3];
+							for (let i = 0; i < n; i++, j++) {
+								if (zu(j, 3) < 0.12) continue;
+								const a = dreh + ((i + ab(j, 0) * 0.45 * u) / n) * 2 * Math.PI;
+								const r = r0 * (1 + tiefe * Math.sin(blaetter * a + lage + k * 0.15)) + ab(j, 7) * abstand * 0.3 * u;
+								const e = ton(j);
+								P.dazu(k % 4, cx + Math.cos(a) * r, cy + Math.sin(a) * r, groesse(j) + e0 * 0.4 + e * 0.6, leuchtet(j, e, T));
 							}
 						}
 						P.malen();
@@ -878,8 +939,11 @@ function seiteAn(welt) {
 				};
 			};
 			// Spirale: Punkte im goldenen Winkel wie die Kerne einer
-			// Sonnenblume, bis in die Ecken, die sich ganz langsam dreht. Jeder
-			// Punkt hört auf einen der tieferen Töne, so glimmt es überall
+			// Sonnenblume, bis in die Ecken, die sich ganz langsam dreht. Im
+			// Wandel weicht der Winkel ein klein wenig vom goldenen ab und
+			// kehrt zurück: außen wachsen feine Speichen und Bögen und lösen
+			// sich wieder auf; und die Punkte drängen sich mal zur Mitte, mal
+			// nach außen
 			const GOLDEN = Math.PI * (3 - Math.sqrt(5));
 			const spirale = () => {
 				let t = 0;
@@ -888,48 +952,68 @@ function seiteAn(welt) {
 					draw(s, lv) {
 						s.clear();
 						const P = punkte(s);
+						const T = musik.zeit();
 						const cx = s.width / 2, cy = s.height / 2;
 						const R = halbDiag(s);
-						const n = Math.min(6000, Math.round((R / 11) ** 2));
+						const n = Math.min(Math.round(12000 * dichte(s)), Math.round((R / 6) ** 2));
 						const weite = R / Math.sqrt(n);
+						const winkel = GOLDEN + (2 / n) * Math.sin(T * 0.035);
+						const p = 0.5 + 0.06 * Math.sin(T * 0.027 + 1);
+						const zit = weite * 0.45 * unruhe(T, 1);
 						t += 0.0004 + lv.low * 0.0006;
 						for (let i = 1; i <= n; i++) {
-							const a = i * GOLDEN + t;
-							const r = weite * Math.sqrt(i);
-							const e = bins[(i * 13) % 40] / 255;
-							P.dazu(i % 4, cx + Math.cos(a) * r, cy + Math.sin(a) * r, 0.9 + e * 1.6);
+							if (zu(i, 3) < 0.1) continue;
+							const a = i * winkel + t;
+							const r = R * Math.pow(i / n, p);
+							const e = ton(i);
+							P.dazu(i % 4, cx + Math.cos(a) * r + ab(i, 0) * zit, cy + Math.sin(a) * r + ab(i, 7) * zit, groesse(i) + e * 0.8, leuchtet(i, e, T));
 						}
 						P.malen();
 					},
 				};
 			};
-			// Raster: Punkte über den ganzen Bildschirm, jeder hört auf
-			// seinen Ton; die lange Seite hat gut 50 Punkte, die schmale
-			// mindestens 30
+			// Raster: Punkte über den ganzen Bildschirm, die lange Seite hat
+			// knapp hundert (große Bildschirme mehr). Im Wandel wogt es: eine
+			// weite, langsame Welle zieht hindurch und biegt die Reihen, mal
+			// kaum, mal deutlich, und das Ganze neigt sich ein wenig hin und
+			// her (darum reicht es über die Ränder hinaus, so weit nötig). Die
+			// Zufallswerte hängen am Platz im Raster, nicht an der Reihenfolge
 			const raster = () => {
 				return {
 					init() {},
 					draw(s, lv) {
 						s.clear();
 						const P = punkte(s);
-						const n = Math.max(30, Math.round(s.width / (Math.max(s.width, s.height) / 52)));
-						const c = s.width / n, m = Math.ceil(s.height / c);
-						let k = 0;
-						for (let y = 0; y < m; y++)
-							for (let x = 0; x < n; x++) {
-								const e = bins[(k * 5) % bins.length] / 255;
-								P.dazu((x + y) % 4, x * c + c / 2, y * c + c / 2, 0.8 + e * 2.2);
-								k++;
+						const T = musik.zeit();
+						const w = s.width, h = s.height;
+						const c = Math.max(w, h) / (96 * Math.sqrt(dichte(s)));
+						const wog = c * 1.2 * Math.sin(T * 0.045) ** 2;
+						const neig = 0.05 * Math.sin(T * 0.019);
+						const cs = Math.cos(neig), sn = Math.sin(neig);
+						const cx = w / 2, cy = h / 2;
+						const zit = c * 0.3 * unruhe(T, 2);
+						const rand = wog + zit + c;
+						const mx = Math.ceil((w / 2 + (h / 2) * Math.abs(sn) + rand) / c);
+						const my = Math.ceil((h / 2 + (w / 2) * Math.abs(sn) + rand) / c);
+						for (let y = -my; y <= my; y++)
+							for (let x = -mx; x <= mx; x++) {
+								const k = x * 7919 + y * 104729;
+								if (zu(k, 3) < 0.08) continue;
+								const gy = y * c + wog * Math.sin(x * c * 0.005 + T * 0.3) + ab(k, 7) * zit;
+								const gx = x * c + wog * Math.sin(y * c * 0.006 + T * 0.4) + ab(k, 0) * zit;
+								const e = ton(k);
+								P.dazu((x + y) & 3, cx + gx * cs - gy * sn, cy + gx * sn + gy * cs, groesse(k) + e * 1.0, leuchtet(k, e, T));
 							}
 						P.malen();
 					},
 				};
 			};
-			// Wellen: dreißig Reihen Punkte über die ganze Höhe, jede eine
-			// ruhige Welle, die mit der Musik höher schlägt; sie wandern
-			// zusammen weiter, jede ein wenig gegen die nächste verschoben
-			// und ein wenig in ihrem Tempo. Breite Bildschirme bekommen mehr
-			// Punkte je Reihe, damit die Wellen nicht zerfallen
+			// Wellen: gut 50 Reihen Punkte über die ganze Höhe, jede eine
+			// ruhige Welle, die mit der Musik höher schlägt (große Bildschirme
+			// bekommen mehr Reihen und mehr Punkte je Reihe). Im Wandel werden
+			// die Wellen länger und kürzer, und wie weit jede gegen die
+			// nächste verschoben ist, ändert sich: mal laufen sie fast
+			// parallel, mal kreuzen sie sich zu einem Gewebe
 			const wellen = () => {
 				let t = 0, hub = 0;
 				return {
@@ -937,43 +1021,60 @@ function seiteAn(welt) {
 					draw(s, lv) {
 						s.clear();
 						const P = punkte(s);
-						const rows = 30;
-						const n = Math.min(300, Math.max(100, Math.round(s.width / 6)));
+						const T = musik.zeit();
+						const rows = Math.round(52 * Math.sqrt(dichte(s)));
+						const n = Math.round(200 * Math.sqrt(dichte(s)));
 						const zeile = s.height / (rows + 1);
+						const schritt = s.width / n;
+						const bogen = 15.4 + 6 * Math.sin(T * 0.033);
+						const versatz = 0.5 + 0.45 * Math.sin(T * 0.024 + 2);
+						const u = unruhe(T, 3);
 						t += 0.008 + lv.mid * 0.01;
 						hub += (lv.mid - hub) * 0.04;
+						let j = 0;
 						for (let r = 0; r < rows; r++) {
 							const y0 = zeile * (r + 1);
 							const f = r / rows;
-							const amp = zeile * (0.4 + hub * 0.9) * (1 + f * 0.5);
-							for (let i = 0; i <= n; i++) {
-								const x = (i / n) * s.width;
-								const e = bins[(i * 2 + r * 5) % 64] / 255;
-								P.dazu(r % 4, x, y0 + Math.sin((i / n) * 15.4 + t * (1 + f * 0.6) + r * 0.5) * amp, 1 + e * 1.3);
+							const amp = zeile * (0.5 + hub * 1.2) * (1 + f * 0.5);
+							for (let i = 0; i <= n; i++, j++) {
+								if (zu(j, 3) < 0.12) continue;
+								const x = (i + ab(j, 0) * 0.45 * u) * schritt;
+								const y = y0 + Math.sin((x / s.width) * bogen + t * (1 + f * 0.6) + r * versatz) * amp + ab(j, 7) * zeile * 0.25 * u;
+								const e = ton(j);
+								P.dazu(r % 4, x, y, groesse(j) + e * 0.6, leuchtet(j, e, T));
 							}
 						}
 						P.malen();
 					},
 				};
 			};
-			// Bahnen: ein Wirbel aus Punkten auf Ellipsen, so breit und hoch
-			// wie der Bildschirm, gleichmäßig verteilt bis in die Ecken; alle
-			// etwa gleich schnell unterwegs (außen also langsamer), so dreht
-			// er sich mit der Zeit zu Spiralarmen
+			// Bahnen: ein Wirbel mit fünf Spiralarmen aus Punkten, auf
+			// Ellipsen so breit und hoch wie der Bildschirm, bis in die Ecken;
+			// um jeden Arm streuen die Punkte zufällig, mal enger, mal weiter.
+			// Er dreht sich langsam, und im Wandel dreht er sich auf (innen
+			// weiter als außen) zu engen Windungen und wieder zurück zu weiten
+			// Armen; dabei wird er mal breiter, mal höher
 			const orbits = () => {
-				const N = 1600;
+				const ARME = 5;
 				return {
 					init() {},
 					draw(s, lv) {
 						s.clear();
+						const N = Math.round(8000 * dichte(s));
 						const P = punkte(s);
+						const T = musik.zeit();
 						const cx = s.width / 2, cy = s.height / 2;
-						const rx = (s.width / 2) * 1.42, ry = (s.height / 2) * 1.42;
+						const form = 1 + 0.12 * Math.sin(T * 0.029);
+						const rx = (s.width / 2) * 1.42 * form, ry = ((s.height / 2) * 1.42) / form;
+						const auf = 10 - 7 * Math.cos(T * 0.035);
+						const dreh = T * 0.03;
+						const streu = 0.16 + 0.22 * unruhe(T, 4);
 						for (let i = 0; i < N; i++) {
-							const f = Math.sqrt((i + 1) / N);
-							const e = bins[(i * 7) % 48] / 255;
-							const a = s.frameCount * (0.0009 / (f + 0.15)) + i * 2.4;
-							P.dazu(i % 4, cx + Math.cos(a) * rx * f, cy + Math.sin(a) * ry * f, 1 + e * 2.4);
+							// gleich dicht über die Fläche, ein wenig mehr zur Mitte
+							const f = Math.pow(zu(i, 8), 0.55);
+							const a = dreh + ((i % ARME) * 2 * Math.PI) / ARME + (auf * 0.15) / (f + 0.15) + ab(i, 0) * Math.abs(ab(i, 9)) * streu * 2;
+							const e = ton(i);
+							P.dazu(i % 4, cx + Math.cos(a) * rx * f, cy + Math.sin(a) * ry * f, groesse(i) + e * 0.9, leuchtet(i, e, T));
 						}
 						P.malen();
 					},
