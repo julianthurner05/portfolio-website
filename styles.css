@@ -705,7 +705,7 @@ body.listening .track.current {
 }
 /* ganz feine Linie zwischen zwei Titeln, mitten im Abstand: ein einziger
    Bildschirmpunkt (0,5px bei doppelter, ein Drittel bei dreifacher
-   Pixeldichte wie am iPhone), mit 0,25 Deckkraft. Im Hörmodus gehen die
+   Pixeldichte wie am iPhone), mit 0,15 Deckkraft. Im Hörmodus gehen die
    anderen Zeilen samt ihrer Linie weg; die über dem laufenden Titel
    blendet eigens aus */
 .track + .track::before {
@@ -715,7 +715,7 @@ body.listening .track.current {
 	right: 0;
 	top: calc(var(--abstand) / -2);
 	border-top: 0.5px solid currentColor;
-	opacity: 0.25;
+	opacity: 0.15;
 	pointer-events: none;
 	transition: opacity 2.2s ease;
 }
@@ -730,33 +730,35 @@ body.listening .track.current::before {
 }
 .track {
 	position: relative;
+}
+/* Die ganze Zeile ist der Knopf (Play, nochmal: Pause): Titel links, das
+   Datum in Klammern rechtsbündig. Passt beides nicht in eine Zeile (Handy),
+   rutscht das Datum in die nächste, ebenfalls rechts */
+.t-btn {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: baseline;
 	justify-content: space-between;
-	gap: 2rem;
-}
-.t-title {
+	column-gap: 2rem;
+	width: 100%;
+	border: 0;
+	background: none;
+	padding: 0;
+	color: inherit;
+	font: inherit;
 	font-size: clamp(2.2rem, 6vw, 5rem);
 	letter-spacing: -0.02em;
 	line-height: 1.1;
+	text-align: left;
+	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
+}
+.t-datum {
+	margin-left: auto;
 }
 /* Klammern im Light-Schnitt */
 .paren {
 	font-weight: 300;
-}
-.t-btn {
-	border: 0;
-	background: none;
-	font: inherit;
-	font-size: 0.95rem;
-	color: inherit;
-	cursor: pointer;
-	padding: 0.3em 0;
-	flex: none;
-}
-.t-btn:hover {
-	text-decoration: underline;
-	text-underline-offset: 0.25em;
 }
 .track .t-bar {
 	position: absolute;

@@ -65,9 +65,28 @@ if (trackList.length) {
 	let geladen = null; // Zeile, deren Datei im Player liegt
 	let aktiv = false; // läuft oder setzt gleich ein
 	const btnOf = (li) => li.querySelector(".t-btn");
+	// Die ganze Zeile ist der Knopf. Was er gerade tut, sagt er nur
+	// Bildschirmlesern; zu sehen ist es am Hörmodus
+	const knopfText = (li, laeuft) => {
+		const b = btnOf(li);
+		b.dataset.name ??= b.getAttribute("aria-label").replace(/ abspielen$/, "");
+		b.setAttribute("aria-label", `${b.dataset.name} ${laeuft ? "anhalten" : "abspielen"}`);
+	};
+	// fehlt die Datei noch, steht kurz "bald" statt des Datums in den Klammern
+	const bald = (li) => {
+		const d = li.querySelector(".t-datum");
+		const tag = d && [...d.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim());
+		if (!tag || d._bald) return;
+		d._bald = tag.textContent;
+		tag.textContent = "bald";
+		setTimeout(() => {
+			tag.textContent = d._bald;
+			d._bald = null;
+		}, 1600);
+	};
 	let barCur = 0;
 	const stopRow = (li) => {
-		btnOf(li).textContent = "play";
+		knopfText(li, false);
 		// die Linie bleibt stehen: gehörte Spuren behalten ihren Fortschritt
 	};
 	// Ton über Web Audio: ein Regler fürs weiche Ein- und Ausblenden
@@ -399,9 +418,8 @@ if (trackList.length) {
 				aktiv = false;
 				current = null;
 				exitListening();
-				const btn = btnOf(li);
-				btn.textContent = e?.name === "NotAllowedError" ? "play" : "bald";
-				setTimeout(() => btn.textContent === "bald" && (btn.textContent = "play"), 1600);
+				knopfText(li, false);
+				if (e?.name !== "NotAllowedError") bald(li);
 			}
 		);
 	};
@@ -424,7 +442,7 @@ if (trackList.length) {
 		}
 		current = li;
 		aktiv = true;
-		btnOf(li).textContent = "pause";
+		knopfText(li, true);
 		// Safari lässt Ton nur aus einem Klick heraus zu: hier einmal kurz
 		// anstoßen, dann darf derselbe Player später von selbst einsetzen
 		if (klick && audio.paused) {
