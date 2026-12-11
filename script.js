@@ -146,15 +146,16 @@ if (trackList.length) {
 		};
 
 		// Fünf Programme, je Track eines (Index modulo fünf) — alle aus
-		// ganz kleinen Punkten auf fast Weiß, jedes in anderer Formation
-		const PAPER = "#fcfcfc", BLUE = "#2440c9", RED = "#e8401c", YELLOW = "#f5c518", BLACK = "#141414";
-		const COLS = [BLUE, RED, YELLOW, BLACK];
+		// ganz kleinen Punkten auf Schwarz (die Leinwand bleibt durchsichtig,
+		// das Schwarz liegt darunter), jedes in anderer Formation
+		const PAPER = "#fcfcfc", BLUE = "#2440c9", RED = "#e8401c", YELLOW = "#f5c518";
+		const COLS = [BLUE, RED, YELLOW, PAPER];
 		const kreise = () => {
 			let t = 0;
 			return {
 				init() { t = 0; },
 				draw(s, lv) {
-					s.background(PAPER);
+					s.clear();
 					const cx = s.width / 2, cy = s.height / 2;
 					const u = Math.min(s.width, s.height);
 					t += 0.0012 + lv.low * 0.002;
@@ -163,7 +164,7 @@ if (trackList.length) {
 						[0.16, BLUE, lv.low, 24, 1],
 						[0.28, RED, lv.mid, 38, -0.55],
 						[0.4, YELLOW, lv.high, 52, 0.35],
-						[0.52, BLACK, lv.mid, 68, -0.2],
+						[0.52, PAPER, lv.mid, 68, -0.2],
 					];
 					for (const [rr, col, e, n, sp] of ringe) {
 						s.fill(col);
@@ -173,7 +174,7 @@ if (trackList.length) {
 							s.circle(cx + Math.cos(a) * u * rr, cy + Math.sin(a) * u * rr, 2 + e * 5 + w * 4);
 						}
 					}
-					s.fill(BLACK);
+					s.fill(PAPER);
 					s.circle(cx, cy, 3 + lv.low * 8);
 				},
 			};
@@ -183,7 +184,7 @@ if (trackList.length) {
 			return {
 				init() { rings = []; cool = 0; },
 				draw(s, lv) {
-					s.background(PAPER);
+					s.clear();
 					const cx = s.width / 2, cy = s.height / 2;
 					if (lv.low > 0.4 && cool <= 0) {
 						rings.push([0, COLS[rings.length % 4]]);
@@ -201,7 +202,7 @@ if (trackList.length) {
 							s.circle(cx + Math.cos(a) * r[0], cy + Math.sin(a) * r[0], 2 + lv.mid * 4);
 						}
 					}
-					s.fill(BLACK);
+					s.fill(PAPER);
 					s.circle(cx, cy, 3 + lv.low * 9);
 				},
 			};
@@ -210,7 +211,7 @@ if (trackList.length) {
 			return {
 				init() {},
 				draw(s, lv) {
-					s.background(PAPER);
+					s.clear();
 					const n = 26, c = s.width / n, m = Math.ceil(s.height / c);
 					s.noStroke();
 					let k = 0;
@@ -228,7 +229,7 @@ if (trackList.length) {
 			return {
 				init() {},
 				draw(s, lv) {
-					s.background(PAPER);
+					s.clear();
 					const rows = 6;
 					s.noStroke();
 					for (let r = 0; r < rows; r++) {
@@ -247,7 +248,7 @@ if (trackList.length) {
 			return {
 				init() {},
 				draw(s, lv) {
-					s.background(PAPER);
+					s.clear();
 					const cx = s.width / 2, cy = s.height / 2;
 					const u = Math.min(s.width, s.height);
 					s.noStroke();
@@ -292,10 +293,10 @@ if (trackList.length) {
 				prog.init(sk);
 				sk.loop();
 			},
-			// zeichnet weiter, bis es ganz ausgeblendet ist (styles.css: 2,4 s)
+			// zeichnet weiter, bis es ganz ausgeblendet ist (styles.css: 0,45 s)
 			stop() {
 				clearTimeout(stopT);
-				stopT = setTimeout(() => sk && sk.noLoop(), 2500);
+				stopT = setTimeout(() => sk && sk.noLoop(), 600);
 			},
 		};
 	}
@@ -305,9 +306,80 @@ if (trackList.length) {
 	let moveTimer = 0;
 	// Scrollposition beim Losspielen (solange kann man nicht scrollen)
 	let scrollVorher = 0;
+
+	// Das Schwarz (styles.css, .hoer-grund): eine Fläche über der Liste,
+	// unter dem Visual und der laufenden Zeile. Sie beginnt genau auf der
+	// Fläche der Zeile (so weit sie beim Darüberfahren schwarz wird) und
+	// streckt sich über den ganzen Bildschirm; zurück staucht sie sich
+	// wieder auf die Zeile an ihrem Platz und verblasst mit ihr
+	const grund = document.createElement("div");
+	grund.className = "hoer-grund";
+	grund.setAttribute("aria-hidden", "true");
+	const vizBox = document.getElementById("viz");
+	if (vizBox) vizBox.before(grund);
+	else document.body.prepend(grund);
+	let grundT = 0;
+	// die Fläche der Zeile als Stauchung des ganzen Bildschirms (Faktor
+	// und Drehpunkt); amPlatz: wo sie ohne Verschiebung steht
+	const aufZeile = (li, amPlatz) => {
+		const b = btnOf(li);
+		let oben = -scrollY;
+		if (amPlatz) for (let el = b; el; el = el.offsetParent) oben += el.offsetTop;
+		else oben = b.getBoundingClientRect().top;
+		const s = Math.min(1, b.offsetHeight / innerHeight);
+		const o = s < 1 ? oben / (1 - s) : 0;
+		grund.style.transformOrigin = `0 ${o.toFixed(1)}px`;
+		grund.style.transform = `scaleY(${s.toFixed(5)})`;
+	};
+	// die Zeile, die weiß auf dem Schwarz steht (nur eine)
+	const weiss = (li) => {
+		for (const z of trackList) if (z !== li) z.classList.remove("auf-schwarz", "verblasst");
+		if (li) li.classList.add("auf-schwarz");
+	};
+	const grundAuf = (li) => {
+		clearTimeout(grundT);
+		weiss(li);
+		// ohne Bewegung blendet das Schwarz nur ein
+		if (reduceMotion) {
+			grund.style.transition = "";
+			return grund.classList.add("an");
+		}
+		grund.style.transition = "none";
+		aufZeile(li);
+		grund.classList.add("an");
+		void grund.offsetWidth; // den Anfang festhalten, dann strecken
+		grund.style.transition = "";
+		grund.style.transform = "";
+	};
+	const grundZu = (li) => {
+		clearTimeout(grundT);
+		if (!grund.classList.contains("an")) return weiss(null);
+		const verblassen = () => {
+			grund.style.transitionDelay = "";
+			grund.classList.remove("an");
+			if (li) {
+				li.classList.remove("auf-schwarz");
+				li.classList.add("verblasst");
+			}
+			grundT = setTimeout(() => {
+				weiss(null);
+				grund.style.transition = "none";
+				grund.style.transform = "";
+			}, 500);
+		};
+		if (!li || reduceMotion) return verblassen();
+		// erst geht das Visual (0,45 s), dann zieht sich das Schwarz zusammen
+		grund.style.transitionDelay = "0.2s";
+		aufZeile(li, true);
+		grundT = setTimeout(verblassen, 1100);
+	};
+
 	const enterListening = (li) => {
 		ensureViz();
 		if (!document.body.classList.contains("listening")) scrollVorher = scrollY;
+		// das Schwarz breitet sich von der Zeile aus, solange sie noch an
+		// ihrem Platz steht
+		grundAuf(li);
 		li.classList.add("current");
 		document.body.classList.add("listening");
 		if (lenis) lenis.stop();
@@ -336,9 +408,11 @@ if (trackList.length) {
 		let y = 0;
 		for (let el = cur; el; el = el.offsetParent) y += el.offsetTop;
 		const top = cur ? Math.round(y + cur.offsetHeight / 2 - innerHeight / 2) : 0;
-		// Zeilen oben in der Liste (sie beginnt oben) können nicht mittig
-		// stehen bleiben: die fahren unten einfach zurück an ihren Platz
-		if (cur && cur.style.transform && top > 0) {
+		// Zeilen ganz oben und ganz unten in der Liste können nicht mittig
+		// stehen bleiben (so weit lässt sich nicht scrollen): die fahren
+		// unten einfach zurück an ihren Platz
+		const unten = document.documentElement.scrollHeight - innerHeight;
+		if (cur && cur.style.transform && top > 0 && top <= unten) {
 			// Die Zeile bleibt optisch stehen: Transform fällt ohne
 			// Übergang weg, dafür springt der Scroll an die Stelle, an
 			// der ihre natürliche Position genau mittig liegt
@@ -361,6 +435,8 @@ if (trackList.length) {
 			li.style.transform = "";
 		}
 		viz && viz.stop();
+		// das Schwarz zieht sich in die Zeile zurück, an ihren Platz
+		grundZu(cur);
 	};
 	// Pause: der Ton klingt so lange aus, wie die Liste zum Wiederkommen
 	// braucht (styles.css: 2,2 s). Zwischen zwei Stücken: zurück zur
@@ -712,6 +788,12 @@ if (trackList.length) {
 			if (!hinten) exitListening();
 		}
 		if (hinten) miniZu();
+		// das Schwarz gleich weg, ohne sich zusammenzuziehen
+		clearTimeout(grundT);
+		grund.classList.remove("an");
+		grund.style.transition = "none";
+		grund.style.transform = "";
+		weiss(null);
 		audio.pause();
 	});
 }
