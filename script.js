@@ -809,8 +809,10 @@ function seiteAn(welt) {
 
 			// Fünf Programme, je Track eines (Index modulo fünf) — alle aus
 			// ganz kleinen Punkten auf Schwarz (die Leinwand bleibt durchsichtig,
-			// das Schwarz liegt darunter), jedes in anderer Formation
-			const PAPER = "#fcfcfc", BLUE = "#2440c9", RED = "#e8401c", YELLOW = "#f5c518";
+			// das Schwarz liegt darunter), jedes in anderer Formation. Die
+			// Farben der Seite, aber gedeckt: ein gutes Stück zum Grau hin und
+			// dunkler, damit sie auf dem Schwarz nicht leuchten
+			const PAPER = "#c9c6bf", BLUE = "#3a4789", RED = "#a9533f", YELLOW = "#bfa55a";
 			const COLS = [BLUE, RED, YELLOW, PAPER];
 			const kreise = () => {
 				let t = 0;
@@ -965,7 +967,8 @@ function seiteAn(welt) {
 			};
 		}
 		// Hinweg (styles.css): die Liste blendet aus, nach EINFAHRT fährt der
-		// Titel in die Mitte (0,9 s), und das Visual blendet ein (1,2 s)
+		// Titel auseinander (0,9 s): der Name nach links oben, das Datum in
+		// Klammern nach rechts unten; dazwischen blendet das Visual ein (1,2 s)
 		const EINFAHRT = 850;
 		let moveTimer = 0;
 		// Scrollposition beim Losspielen (solange kann man nicht scrollen)
@@ -1000,9 +1003,26 @@ function seiteAn(welt) {
 			for (const z of trackList) if (z !== li) z.classList.remove("auf-schwarz", "verblasst");
 			if (li) li.classList.add("auf-schwarz");
 		};
+		// Safari färbt seine Leisten nach dem Hintergrund der Seite (ab
+		// Safari 26) oder nach theme-color: schwarz, sobald das Schwarz oben
+		// ankommt (es ist fertig gestreckt), wieder hell, sobald es sich
+		// zusammenzieht
+		const leisteMeta = document.createElement("meta");
+		leisteMeta.name = "theme-color";
+		let leisteT = 0;
+		const leiste = (an) => {
+			clearTimeout(leisteT);
+			const farbe = an ? getComputedStyle(document.documentElement).getPropertyValue("--black").trim() : "";
+			document.documentElement.style.backgroundColor = farbe;
+			document.body.style.backgroundColor = farbe;
+			if (!an) return leisteMeta.remove();
+			leisteMeta.content = farbe;
+			document.head.append(leisteMeta);
+		};
 		const grundAuf = (li) => {
 			clearTimeout(grundT);
 			weiss(li);
+			leisteT = setTimeout(() => leiste(true), reduceMotion ? 400 : 900);
 			// ohne Bewegung blendet das Schwarz nur ein
 			if (reduceMotion) {
 				grund.style.transition = "";
@@ -1017,6 +1037,7 @@ function seiteAn(welt) {
 		};
 		const grundZu = (li) => {
 			clearTimeout(grundT);
+			leiste(false);
 			if (!grund.classList.contains("an")) return weiss(null);
 			const verblassen = () => {
 				grund.style.transitionDelay = "";
@@ -1040,11 +1061,61 @@ function seiteAn(welt) {
 		// gleich weg, ohne sich zusammenzuziehen (die Seite geht)
 		const grundWeg = () => {
 			clearTimeout(grundT);
+			leiste(false);
 			grund.classList.remove("an");
 			grund.style.transition = "none";
 			grund.style.transform = "";
 			weiss(null);
 		};
+
+		// Hörmodus: der Name fährt nach links oben (die Oberkante der
+		// Schrift auf Höhe des Kreuzes), das Datum in Klammern nach rechts
+		// unten, mit der roten Linie darunter am unteren Rand. Gemessen ohne
+		// die Verschiebung (offsetTop), so stört ein laufender Übergang nicht
+		const seitenOben = (el) => {
+			let y = -scrollY;
+			for (let e = el; e; e = e.offsetParent) y += e.offsetTop;
+			return y;
+		};
+		// wie weit die Schrift unter der Oberkante ihrer Zeile beginnt
+		let mass = null;
+		const kopfLuft = (el) => {
+			const cs = getComputedStyle(el);
+			mass ??= document.createElement("canvas").getContext("2d");
+			mass.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+			const m = mass.measureText(el.textContent.trim());
+			if (!m.fontBoundingBoxAscent) return 0;
+			const zeile = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize);
+			return (zeile - m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2 + m.fontBoundingBoxAscent - m.actualBoundingBoxAscent;
+		};
+		const teile = (li) => [li.querySelector(".t-title"), li.querySelector(".t-datum"), li.querySelector(".t-bar")];
+		const auseinander = (li, sofort) => {
+			const [titel, datum, linie] = teile(li);
+			const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+			const rand = parseFloat(getComputedStyle(kreuz).right);
+			const k = kreuz.getBoundingClientRect();
+			// das Kreuz: 16 px mittig in seinem Knopf, 0,1rem tiefer
+			const hoch = k.top + (k.height - 16) / 2 + 0.1 * rem - seitenOben(titel) - kopfLuft(titel);
+			// die Linie steht 0,5rem unter der Zeile
+			const tief = innerHeight - rand - (seitenOben(li) + li.offsetHeight + 0.5 * rem);
+			for (const [el, dy] of [[titel, hoch], [datum, tief], [linie, tief]]) {
+				if (!el) continue;
+				if (sofort) el.style.transition = "none";
+				el.style.transform = `translateY(${Math.round(dy)}px)`;
+				if (sofort) {
+					void el.offsetWidth;
+					el.style.transition = "";
+				}
+			}
+		};
+		const zusammen = (li) => {
+			for (const el of teile(li)) if (el) el.style.transform = "";
+		};
+		// Fenster ändert sich im Hörmodus: gleich an die neuen Ecken
+		addEventListener("resize", () => {
+			const li = document.querySelector(".track.current");
+			if (li && document.body.classList.contains("viz-in")) auseinander(li, true);
+		});
 
 		const enterListening = (li) => {
 			ensureViz();
@@ -1056,119 +1127,52 @@ function seiteAn(welt) {
 			document.body.classList.add("listening");
 			if (lenis) lenis.stop();
 			// Jukebox: erst blendet der Rest der Liste aus, dann erst fährt
-			// der Titel in die Mitte und das Visual kommt dazu
+			// der Titel auseinander und das Visual kommt dazu
 			clearTimeout(moveTimer);
 			moveTimer = setTimeout(() => {
-				// Layout-Position statt getBoundingClientRect, damit ein noch
-				// laufender Transform die Messung nicht verfälscht
-				let y = 0;
-				for (let el = li; el; el = el.offsetParent) y += el.offsetTop;
-				const center = y - scrollY + li.offsetHeight / 2;
-				li.style.transform = `translateY(${Math.round(innerHeight / 2 - center)}px)`;
+				auseinander(li);
 				document.body.classList.add("viz-in");
 				viz && viz.start(li);
 			}, EINFAHRT);
 		};
 		const exitListening = () => {
-			frageZu();
 			clearTimeout(moveTimer);
 			if (lenis) lenis.start();
 			const cur = document.querySelector(".track.current");
 			document.body.classList.remove("listening");
 			document.body.classList.remove("viz-in");
-			// Scroll-Ausgleich nur, wenn die Zeile schon eingefahren war
-			let y = 0;
-			for (let el = cur; el; el = el.offsetParent) y += el.offsetTop;
-			const top = cur ? Math.round(y + cur.offsetHeight / 2 - innerHeight / 2) : 0;
-			// Zeilen ganz oben und ganz unten in der Liste können nicht mittig
-			// stehen bleiben (so weit lässt sich nicht scrollen): die fahren
-			// unten einfach zurück an ihren Platz
-			const unten = document.documentElement.scrollHeight - innerHeight;
-			if (cur && cur.style.transform && top > 0 && top <= unten) {
-				// Die Zeile bleibt optisch stehen: Transform fällt ohne
-				// Übergang weg, dafür springt der Scroll an die Stelle, an
-				// der ihre natürliche Position genau mittig liegt
-				cur.style.transition = "none";
-				cur.style.transform = "";
-				if (lenis) {
-					lenis.start();
-					lenis.scrollTo(top, { immediate: true });
-				} else {
-					window.scrollTo({ top, behavior: "instant" });
-				}
-				requestAnimationFrame(() => (cur.style.transition = ""));
-			} else if (Math.abs(scrollY - scrollVorher) > 1) {
-				// unterwegs verrutscht (beim Klick): wieder an die alte Stelle
+			// unterwegs verrutscht (beim Klick): wieder an die alte Stelle
+			if (Math.abs(scrollY - scrollVorher) > 1) {
 				if (lenis) lenis.scrollTo(scrollVorher, { immediate: true, force: true });
 				else window.scrollTo({ top: scrollVorher, behavior: "instant" });
 			}
+			// Name und Datum fahren zurück in ihre Zeile
 			for (const li of trackList) {
 				li.classList.remove("current");
-				li.style.transform = "";
+				zusammen(li);
 			}
 			viz && viz.stop();
 			// das Schwarz zieht sich in die Zeile zurück, an ihren Platz
 			grundZu(cur);
 		};
-		// Kreuz rechts oben im Hörmodus (styles.css, .hoer-zu). Es fragt erst,
-		// links daneben in einer Pille, durch einen Schrägstrich getrennt:
-		// weiterhören (die Liste kommt zurück, die Musik läuft weiter, unten
-		// zeigt das Mini-Feld, was spielt) oder anhalten (wie ein zweiter
-		// Klick auf die Zeile). Ein Klick daneben,
-		// nochmal aufs Kreuz oder Escape schließt die Frage wieder; Escape im
-		// Hörmodus öffnet sie. Den Fokus führen die Knöpfe nur weiter, wenn
-		// man mit der Tastatur kam (detail 0: Enter oder Leertaste)
+		// Kreuz rechts oben im Hörmodus (styles.css, .hoer-zu): zurück zur
+		// Liste, die Musik läuft weiter, unten zeigt das Mini-Feld, was
+		// spielt (dort hält sie an). Escape tut dasselbe. Den Fokus führt es
+		// nur dorthin, wenn man mit der Tastatur kam (detail 0: Enter oder
+		// Leertaste)
 		const kreuz = document.createElement("button");
 		kreuz.type = "button";
 		kreuz.className = "hoer-zu";
-		kreuz.setAttribute("aria-label", "Schließen");
-		kreuz.setAttribute("aria-expanded", "false");
-		kreuz.setAttribute("aria-controls", "hoer-frage");
-		const frage = document.createElement("div");
-		frage.className = "hoer-frage";
-		frage.id = "hoer-frage";
-		frage.setAttribute("role", "group");
-		frage.setAttribute("aria-label", "Schließen");
-		frage.innerHTML = '<button type="button">Weiterhören</button><span class="schraeg" aria-hidden="true">/</span><button type="button">Anhalten</button>';
-		const [weiterKnopf, stoppKnopf] = frage.querySelectorAll("button");
-		const daneben = document.createElement("div");
-		daneben.className = "hoer-frage-daneben";
-		const frageOffen = () => document.body.classList.contains("hoer-frage-auf");
-		const frageAuf = (tastatur) => {
-			document.body.classList.add("hoer-frage-auf");
-			kreuz.setAttribute("aria-expanded", "true");
-			if (tastatur) weiterKnopf.focus({ preventScroll: true });
-		};
-		const frageZu = () => {
-			if (!frageOffen()) return;
-			document.body.classList.remove("hoer-frage-auf");
-			kreuz.setAttribute("aria-expanded", "false");
-		};
-		document.body.append(daneben, kreuz, frage);
-
-		// anhalten (die Frage am Kreuz): zurück zur Liste, mit der Tastatur
-		// der Fokus wieder auf die Zeile
-		const zurueck = (tastatur) => {
-			const { current, geladen } = musik.zustand();
-			const li = zeilen.get(current || geladen);
-			musik.aus();
-			if (li && tastatur) btnOf(li).focus({ preventScroll: true });
-		};
-		// weiterhören: zurück zur Liste, die Musik läuft weiter (Mini-Feld)
+		kreuz.setAttribute("aria-label", "Schließen, die Musik läuft weiter");
+		document.body.append(kreuz);
 		const hintergrund = (tastatur) => {
-			if (!musik.weiterhoeren()) return frageZu();
+			// nichts läuft mehr (zwischen zwei Stücken): einfach zurück
+			if (!musik.weiterhoeren()) return musik.aus();
 			if (tastatur) musik.miniFokus();
 		};
-		kreuz.addEventListener("click", (e) => (frageOffen() ? frageZu() : frageAuf(e.detail === 0)));
-		daneben.addEventListener("click", frageZu);
-		weiterKnopf.addEventListener("click", (e) => hintergrund(e.detail === 0));
-		stoppKnopf.addEventListener("click", (e) => musik.zustand().aktiv && zurueck(e.detail === 0));
+		kreuz.addEventListener("click", (e) => hintergrund(e.detail === 0));
 		addEventListener("keydown", (e) => {
-			if (e.key !== "Escape") return;
-			if (frageOffen()) {
-				frageZu();
-				kreuz.focus({ preventScroll: true });
-			} else if (musik.zustand().aktiv && document.body.classList.contains("listening")) frageAuf(true);
+			if (e.key === "Escape" && document.body.classList.contains("listening")) hintergrund(true);
 		});
 		for (const li of trackList) {
 			btnOf(li).addEventListener("click", () => {
@@ -1186,7 +1190,7 @@ function seiteAn(welt) {
 				const li = zeilen.get(src);
 				if (!li) return;
 				li.classList.remove("current");
-				li.style.transform = "";
+				zusammen(li);
 			},
 			// Hörmodus an; gibt zurück, wann der Ton einsetzen soll (ms)
 			rein(src) {

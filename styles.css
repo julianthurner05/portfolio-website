@@ -745,11 +745,9 @@ body.listening .topbar {
 .tracks {
 	list-style: none;
 	margin: 0;
-	/* oben beginnt die Liste gleich unter der Menüleiste (beim Abspielen
-	   fährt die Zeile in die Mitte); unten ist nur Platz für noch einen,
-	   leeren Eintrag (zwei Zeilen und ein Abstand, mit dem Rand der
-	   Seite). Die letzten Zeilen fahren beim Zurückgehen darum wie die
-	   ersten an ihren Platz zurück (script.js) */
+	/* oben beginnt die Liste gleich unter der Menüleiste; unten ist nur
+	   Platz für noch einen, leeren Eintrag (zwei Zeilen und ein Abstand,
+	   mit dem Rand der Seite) */
 	--abstand: clamp(1.2rem, 4.5vh, 3rem);
 	padding: max(2.6rem, 21svh) 0 calc(var(--abstand) + 2 * var(--gross) - var(--pad));
 	display: grid;
@@ -830,6 +828,29 @@ body.listening .t-btn {
 .t-datum {
 	margin-left: auto;
 }
+/* Hörmodus: Name und Datum fahren auseinander, nach links oben und nach
+   rechts unten, die rote Linie mit dem Datum (script.js). Die Zeile
+   selbst bleibt an ihrem Platz; klicken lassen sich dann nur Name und
+   Datum (anhalten), nicht die leere Fläche dazwischen */
+.t-title,
+.t-datum,
+.track .t-bar {
+	transition: transform 0.9s cubic-bezier(0.33, 1, 0.36, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+	.t-title,
+	.t-datum,
+	.track .t-bar {
+		transition: none;
+	}
+}
+body.listening .track.current .t-btn {
+	pointer-events: none;
+}
+body.listening .track.current .t-title,
+body.listening .track.current .t-datum {
+	pointer-events: auto;
+}
 /* Klammern im Light-Schnitt */
 .paren {
 	font-weight: 300;
@@ -844,9 +865,9 @@ body.listening .t-btn {
 	pointer-events: none;
 }
 /* Hörmodus: rechts oben ein Kreuz wie im Kino (gleiche Stelle, gleiches
-   feines Zeichen), weiß auf dem Schwarz. Es kommt mit dem
-   Hörmodus und fragt erst, ob die Musik weiterlaufen soll (.hoer-frage
-   darunter; script.js, Escape auch) */
+   feines Zeichen), weiß auf dem Schwarz. Es kommt mit dem Hörmodus und
+   führt zurück zur Liste, die Musik läuft weiter (unten das Mini-Feld;
+   script.js, Escape auch) */
 .hoer-zu {
 	position: fixed;
 	top: max(var(--pad), env(safe-area-inset-top));
@@ -879,79 +900,6 @@ body.listening .hoer-zu {
 	visibility: visible;
 	pointer-events: auto;
 	transition: opacity 1.1s ease;
-}
-/* Die Frage am Kreuz: links daneben, auf seiner Höhe, eine Pille mit
-   beiden Antworten, durch einen Schrägstrich im Light-Schnitt getrennt
-   (wie die Klammern). Sie geht vom Kreuz aus nach links auf.
-   Weiterhören bringt die Liste zurück und lässt die Musik laufen (unten
-   das Mini-Feld), Anhalten führt zurück wie ein zweiter Klick auf die
-   Zeile. Ein Klick daneben (.hoer-frage-daneben, unsichtbar über allem
-   anderen) schließt sie wieder (script.js). Beim Darüberfahren ändert
-   sich nichts, das zeigt der Cursor-Ring; mit der Tastatur wird die
-   Antwort unterstrichen */
-.hoer-frage {
-	position: fixed;
-	top: calc(max(var(--pad), env(safe-area-inset-top)) + 1.7rem);
-	right: calc(var(--pad) + 3.12rem);
-	z-index: 35;
-	display: flex;
-	align-items: baseline;
-	translate: 0 -50%;
-	border: var(--line) solid var(--paper);
-	border-radius: 999px;
-	background: var(--black);
-	color: var(--paper);
-	font-size: 1.1rem;
-	line-height: 1.2;
-	white-space: nowrap;
-	opacity: 0;
-	visibility: hidden;
-	clip-path: inset(0 0 0 100% round 999px);
-	transition: clip-path 0.3s ease, opacity 0.3s ease, visibility 0s linear 0.3s;
-}
-body.hoer-frage-auf .hoer-frage {
-	opacity: 1;
-	visibility: visible;
-	clip-path: inset(0 0 0 0 round 999px);
-	transition: clip-path 0.5s cubic-bezier(0.33, 1, 0.36, 1), opacity 0.15s ease;
-}
-@media (max-width: 760px) {
-	.hoer-frage {
-		font-size: 0.8rem;
-	}
-}
-.hoer-frage button {
-	padding: 0.36em 0.4em;
-	border: 0;
-	background: none;
-	color: inherit;
-	font: inherit;
-	cursor: pointer;
-	-webkit-tap-highlight-color: transparent;
-}
-.hoer-frage button:first-child {
-	padding-left: 0.8em;
-}
-.hoer-frage button:last-child {
-	padding-right: 0.8em;
-}
-.hoer-frage button:focus-visible {
-	outline: none;
-	text-decoration: underline;
-	text-decoration-thickness: 1px;
-	text-underline-offset: 0.2em;
-}
-.hoer-frage .schraeg {
-	font-weight: 300;
-}
-.hoer-frage-daneben {
-	position: fixed;
-	inset: 0;
-	z-index: 34;
-	display: none;
-}
-body.hoer-frage-auf .hoer-frage-daneben {
-	display: block;
 }
 /* Mini-Feld: läuft die Musik ohne Hörmodus weiter, steht unten in der
    Mitte eine schwarze Pille (wie eine Zeile beim Darüberfahren): Titel
