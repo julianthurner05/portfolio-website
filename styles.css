@@ -733,17 +733,21 @@ body.listening .track.current::before {
 }
 /* Die ganze Zeile ist der Knopf (Play, nochmal: Pause): Titel links, das
    Datum in Klammern rechtsbündig. Passt beides nicht in eine Zeile (Handy),
-   rutscht das Datum in die nächste, ebenfalls rechts */
+   rutscht das Datum in die nächste, ebenfalls rechts. Seine Fläche reicht
+   bis an den Rand der Seite und oben und unten bis zu den Linien (halber
+   Abstand), der Text bleibt dabei, wo er war: so wird beim Darüberfahren
+   die ganze Zeile invertiert, ohne Lücke zur nächsten */
 .t-btn {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: baseline;
 	justify-content: space-between;
 	column-gap: 2rem;
-	width: 100%;
+	width: calc(100% + 2 * var(--pad));
+	margin: calc(var(--abstand) / -2) calc(-1 * var(--pad));
+	padding: calc(var(--abstand) / 2) var(--pad);
 	border: 0;
 	background: none;
-	padding: 0;
 	color: inherit;
 	font: inherit;
 	font-size: clamp(2.2rem, 6vw, 5rem);
@@ -752,6 +756,23 @@ body.listening .track.current::before {
 	text-align: left;
 	cursor: pointer;
 	-webkit-tap-highlight-color: transparent;
+}
+/* Darüberfahren (nur mit Maus) oder mit der Tastatur darauf: die Zeile
+   invertiert, sofort. Im Hörmodus nicht: startet man sie mit einem Klick,
+   tritt die Fläche weich zurück, während die Liste ausblendet */
+@media (hover: hover) {
+	body:not(.listening) .t-btn:hover {
+		background: var(--black);
+		color: var(--paper);
+	}
+}
+body:not(.listening) .t-btn:focus-visible {
+	background: var(--black);
+	color: var(--paper);
+	outline: none;
+}
+body.listening .t-btn {
+	transition: background-color 1.1s ease, color 1.1s ease;
 }
 .t-datum {
 	margin-left: auto;
