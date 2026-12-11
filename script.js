@@ -64,13 +64,18 @@ if (trackList.length) {
 	let current = null; // Zeile, die läuft (oder gleich einsetzt)
 	let geladen = null; // Zeile, deren Datei im Player liegt
 	let aktiv = false; // läuft oder setzt gleich ein
+	// läuft ohne Hörmodus weiter, unten das Mini-Feld (siehe Kreuz)
+	let hinten = false;
+	let wartet = null; // dort: das nächste Stück, kurz zwischen zweien
 	const btnOf = (li) => li.querySelector(".t-btn");
 	// Die ganze Zeile ist der Knopf. Was er gerade tut, sagt er nur
-	// Bildschirmlesern; zu sehen ist es am Hörmodus
+	// Bildschirmlesern; zu sehen ist es am Hörmodus. Läuft die Spur ohne
+	// Hörmodus weiter ("zeigen"), öffnet ein Klick ihn wieder
 	const knopfText = (li, laeuft) => {
 		const b = btnOf(li);
 		b.dataset.name ??= b.getAttribute("aria-label").replace(/ abspielen$/, "");
-		b.setAttribute("aria-label", `${b.dataset.name} ${laeuft ? "anhalten" : "abspielen"}`);
+		const tun = laeuft === "zeigen" ? "öffnen" : laeuft ? "anhalten" : "abspielen";
+		b.setAttribute("aria-label", `${b.dataset.name} ${tun}`);
 	};
 	// fehlt die Datei noch, steht kurz "bald" statt des Datums in den Klammern
 	const bald = (li) => {
@@ -118,7 +123,10 @@ if (trackList.length) {
 			const t = (audio.currentTime / audio.duration) * 100;
 			barCur += (t - barCur) * 0.06;
 			current.style.setProperty("--p", barCur.toFixed(3) + "%");
+			// dieselbe Linie im Mini-Feld
+			if (hinten) mini.style.setProperty("--p", barCur.toFixed(3) + "%");
 		}
+		if (hinten) balkenZeichnen();
 		requestAnimationFrame(bar);
 	})();
 
@@ -319,6 +327,7 @@ if (trackList.length) {
 		}, EINFAHRT);
 	};
 	const exitListening = () => {
+		frageZu();
 		clearTimeout(moveTimer);
 		if (lenis) lenis.start();
 		const cur = document.querySelector(".track.current");
@@ -417,17 +426,21 @@ if (trackList.length) {
 				lauf++;
 				aktiv = false;
 				current = null;
-				exitListening();
+				if (hinten) miniZu();
+				else exitListening();
 				knopfText(li, false);
 				if (e?.name !== "NotAllowedError") bald(li);
 			}
 		);
 	};
-	const spiele = (li, klick) => {
+	// imMini: ohne Hörmodus, das Mini-Feld bleibt (nächstes Stück dort)
+	const spiele = (li, klick, imMini = false) => {
 		const id = ++lauf;
 		clearTimeout(startT);
 		clearTimeout(weiterT);
+		wartet = null;
 		klang();
+		if (!imMini && hinten) miniZu();
 		if (current && current !== li) {
 			stopRow(current);
 			current.classList.remove("current");
@@ -436,18 +449,25 @@ if (trackList.length) {
 		if (geladen !== li) {
 			// das vorige Stück merkt sich seinen Stand
 			if (geladen && !audio.ended) geladen._t = audio.currentTime;
-			// klingt es noch aus, kommt die neue Datei erst beim Einsetzen
+			// klingt es noch aus, kommt die neue Datei erst beim Einsetzen;
+			// lief es noch (im Mini-Feld), klingt es jetzt aus
 			if (audio.paused) laden(li);
+			else ausklingen();
 			barCur = parseFloat(li.style.getPropertyValue("--p")) || 0;
 		}
 		current = li;
 		aktiv = true;
-		knopfText(li, true);
+		knopfText(li, imMini ? "zeigen" : true);
 		// Safari lässt Ton nur aus einem Klick heraus zu: hier einmal kurz
 		// anstoßen, dann darf derselbe Player später von selbst einsetzen
 		if (klick && audio.paused) {
 			audio.play().catch(() => {});
 			audio.pause();
+		}
+		if (imMini) {
+			miniZeigen(li);
+			einsetzen(li, id);
+			return;
 		}
 		enterListening(li);
 		startT = setTimeout(() => einsetzen(li, id), EINFAHRT + (viz ? 1200 : 900));
@@ -456,8 +476,10 @@ if (trackList.length) {
 		lauf++;
 		aktiv = false;
 		clearTimeout(startT);
-		stopRow(current);
-		exitListening();
+		clearTimeout(weiterT);
+		if (current) stopRow(current);
+		if (hinten) miniZu();
+		else exitListening();
 		ausklingen();
 	};
 	audio.addEventListener("ended", () => {
@@ -470,11 +492,18 @@ if (trackList.length) {
 		aktiv = false;
 		stopRow(li);
 		current = null;
-		exitListening();
-		// Jukebox: erst zurück zur Liste, dann von selbst das nächste
 		const alle = [...trackList];
 		const k = alle.indexOf(li) + 1;
 		const id = lauf;
+		// läuft sie ohne Hörmodus (Mini-Feld): nach kurzer Stille gleich das
+		// nächste, nach dem letzten wieder das erste, ohne zu scrollen
+		if (hinten) {
+			wartet = alle[k % alle.length];
+			weiterT = setTimeout(() => id === lauf && hinten && spiele(wartet, false, true), 1500);
+			return;
+		}
+		exitListening();
+		// Jukebox: erst zurück zur Liste, dann von selbst das nächste
 		const weiter = () => id === lauf && spiele(alle[k % alle.length]);
 		if (k < alle.length) {
 			weiterT = setTimeout(weiter, ZWISCHEN);
@@ -491,27 +520,145 @@ if (trackList.length) {
 	});
 	for (const li of trackList) {
 		btnOf(li).addEventListener("click", () => {
-			if (current === li && aktiv) aus();
+			if (current === li && aktiv && hinten) wiederRein();
+			else if (current === li && aktiv) aus();
 			else spiele(li, true);
 		});
 	}
-	// Kreuz rechts oben im Hörmodus (styles.css, .hoer-zu): hält an und
-	// führt zurück zur Liste, wie ein zweiter Klick auf die Zeile; Escape
-	// genauso. Danach steht der Fokus wieder auf der Zeile
+	// Kreuz rechts oben im Hörmodus (styles.css, .hoer-zu). Es fragt erst,
+	// mit zwei Pillen darunter: weiterhören (die Liste kommt zurück, die
+	// Musik läuft weiter, unten zeigt das Mini-Feld, was spielt) oder
+	// anhalten (wie ein zweiter Klick auf die Zeile). Ein Klick daneben,
+	// nochmal aufs Kreuz oder Escape schließt die Frage wieder; Escape im
+	// Hörmodus öffnet sie. Den Fokus führen die Knöpfe nur weiter, wenn
+	// man mit der Tastatur kam (detail 0: Enter oder Leertaste)
 	const kreuz = document.createElement("button");
 	kreuz.type = "button";
 	kreuz.className = "hoer-zu";
 	kreuz.setAttribute("aria-label", "Schließen");
-	document.body.append(kreuz);
-	const zurueck = () => {
-		if (!aktiv) return;
-		const li = current;
-		aus();
-		if (li) btnOf(li).focus({ preventScroll: true });
+	kreuz.setAttribute("aria-expanded", "false");
+	kreuz.setAttribute("aria-controls", "hoer-frage");
+	const frage = document.createElement("div");
+	frage.className = "hoer-frage";
+	frage.id = "hoer-frage";
+	frage.setAttribute("role", "group");
+	frage.setAttribute("aria-label", "Schließen");
+	const pille = (text) => {
+		const b = document.createElement("button");
+		b.type = "button";
+		b.className = "pill";
+		b.textContent = text;
+		frage.append(b);
+		return b;
 	};
-	kreuz.addEventListener("click", zurueck);
+	const weiterKnopf = pille("Weiterhören");
+	const stoppKnopf = pille("Anhalten");
+	const daneben = document.createElement("div");
+	daneben.className = "hoer-frage-daneben";
+	const frageOffen = () => document.body.classList.contains("hoer-frage-auf");
+	const frageAuf = (tastatur) => {
+		document.body.classList.add("hoer-frage-auf");
+		kreuz.setAttribute("aria-expanded", "true");
+		if (tastatur) weiterKnopf.focus({ preventScroll: true });
+	};
+	const frageZu = () => {
+		if (!frageOffen()) return;
+		document.body.classList.remove("hoer-frage-auf");
+		kreuz.setAttribute("aria-expanded", "false");
+	};
+
+	// Mini-Feld unten in der Mitte (styles.css, .hoer-mini): läuft die
+	// Musik ohne Hörmodus weiter, steht hier, was spielt, mit drei Balken,
+	// die mit ihr gehen, und einer feinen roten Linie für den Stand. Ein
+	// Klick auf den Titel öffnet den Hörmodus wieder, die zwei Striche
+	// halten an
+	const mini = document.createElement("div");
+	mini.className = "hoer-mini";
+	mini.setAttribute("role", "group");
+	mini.setAttribute("aria-label", "Läuft gerade");
+	mini.innerHTML =
+		'<button class="hoer-mini-titel" type="button"><span class="hoer-mini-balken" aria-hidden="true"><i></i><i></i><i></i></span><span class="hoer-mini-name"></span></button>' +
+		'<button class="hoer-mini-stopp" type="button" aria-label="Anhalten"></button>' +
+		'<span class="hoer-mini-spur" aria-hidden="true"></span>';
+	const miniTitel = mini.querySelector(".hoer-mini-titel");
+	const miniName = mini.querySelector(".hoer-mini-name");
+	const balken = [...mini.querySelectorAll(".hoer-mini-balken i")];
+	document.body.append(daneben, kreuz, frage, mini);
+	const miniZeigen = (li) => {
+		// Titel und Datum wie in der Zeile (Klammern im Light-Schnitt)
+		miniName.replaceChildren(li.querySelector(".t-title").cloneNode(true), " ", li.querySelector(".t-datum").cloneNode(true));
+		miniTitel.setAttribute("aria-label", `${btnOf(li).dataset.name} öffnen`);
+		// ohne Web Audio keine Pegel: dann wippen die Balken von selbst
+		mini.classList.toggle("ohne-pegel", !analyse);
+		mini.style.setProperty("--p", `${parseFloat(li.style.getPropertyValue("--p")) || 0}%`);
+		hinten = true;
+		mini.classList.add("an");
+	};
+	const miniZu = () => {
+		hinten = false;
+		mini.classList.remove("an");
+	};
+	// Drei Balken aus Bass, Mitte und Höhe des Klaviers (bis 2,8 kHz;
+	// darüber kommt fast nichts). Jeder misst sich an seinem eigenen
+	// jüngsten Auf und Ab, so gehen alle drei mit, ob die Aufnahme laut
+	// oder leise, hell oder dunkel ist (an zwei Aufnahmen ausprobiert)
+	const pegelWerte = new Uint8Array(128);
+	const BAENDER = [[1, 3], [3, 7], [7, 16]];
+	const spanne = BAENDER.map(() => ({ lo: 1, hi: 0, h: 0.15 }));
+	const balkenZeichnen = () => {
+		if (!analyse || reduceMotion) return;
+		analyse.getByteFrequencyData(pegelWerte);
+		BAENDER.forEach(([a, b], i) => {
+			let s = 0;
+			for (let k = a; k < b; k++) s += pegelWerte[k];
+			const v = s / ((b - a) * 255);
+			const z = spanne[i];
+			z.hi = Math.max(v, z.hi - 0.001);
+			z.lo = Math.min(v, z.lo + 0.001);
+			const ziel = 0.15 + 0.85 * Math.min(1, Math.max(0, (v - z.lo) / Math.max(z.hi - z.lo, 0.15)));
+			z.h += (ziel - z.h) * 0.5;
+			balken[i].style.setProperty("--h", z.h.toFixed(3));
+		});
+	};
+
+	// anhalten: zurück zur Liste, mit der Tastatur der Fokus wieder auf
+	// die Zeile (zwischen zwei Stücken im Mini-Feld: auf die letzte)
+	const zurueck = (tastatur) => {
+		const li = current || geladen;
+		aus();
+		if (li && tastatur) btnOf(li).focus({ preventScroll: true });
+	};
+	// weiterhören: zurück zur Liste, die Musik läuft weiter
+	const hintergrund = (tastatur) => {
+		if (!aktiv || !current) return frageZu();
+		const li = current;
+		exitListening();
+		knopfText(li, "zeigen");
+		miniZeigen(li);
+		if (tastatur) miniTitel.focus({ preventScroll: true });
+	};
+	// aus dem Mini-Feld (oder mit einem Klick auf die laufende Zeile)
+	// zurück in den Hörmodus; die Musik läuft dabei einfach weiter.
+	// Zwischen zwei Stücken: gleich das nächste, im Hörmodus
+	const wiederRein = () => {
+		if (!hinten) return;
+		if (!aktiv) return wartet && spiele(wartet, true);
+		miniZu();
+		knopfText(current, true);
+		enterListening(current);
+	};
+	kreuz.addEventListener("click", (e) => (frageOffen() ? frageZu() : frageAuf(e.detail === 0)));
+	daneben.addEventListener("click", frageZu);
+	weiterKnopf.addEventListener("click", (e) => hintergrund(e.detail === 0));
+	stoppKnopf.addEventListener("click", (e) => aktiv && zurueck(e.detail === 0));
+	miniTitel.addEventListener("click", wiederRein);
+	mini.querySelector(".hoer-mini-stopp").addEventListener("click", (e) => zurueck(e.detail === 0));
 	addEventListener("keydown", (e) => {
-		if (e.key === "Escape" && aktiv) zurueck();
+		if (e.key !== "Escape") return;
+		if (frageOffen()) {
+			frageZu();
+			kreuz.focus({ preventScroll: true });
+		} else if (aktiv && document.body.classList.contains("listening")) frageAuf(true);
 	});
 
 	// Jede Spur merkt sich ihren Stand für die Sitzung (sessionStorage):
@@ -562,8 +709,9 @@ if (trackList.length) {
 		if (aktiv) {
 			aktiv = false;
 			stopRow(current);
-			exitListening();
+			if (!hinten) exitListening();
 		}
+		if (hinten) miniZu();
 		audio.pause();
 	});
 }
