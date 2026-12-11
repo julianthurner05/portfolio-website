@@ -477,6 +477,59 @@ if (trackList.length) {
 			else spiele(li, true);
 		});
 	}
+
+	// Jede Spur merkt sich ihren Stand für die Sitzung (sessionStorage):
+	// wer auf eine andere Seite geht und wiederkommt, findet die roten
+	// Linien wieder, und Play macht dort weiter, wo die Spur stand
+	const STAND = "musik-stand";
+	let gemerkt = 0;
+	const merken = () => {
+		gemerkt = performance.now();
+		const stand = {};
+		for (const li of trackList) {
+			let t = li._t || 0;
+			let p = parseFloat(li.style.getPropertyValue("--p")) || 0;
+			// die Spur im Player: ihr echter Stand (die Linie läuft ihm nach);
+			// solange ihre Datei noch lädt, gilt der gemerkte
+			if (li === geladen && audio.readyState >= 1 && audio.duration) {
+				t = audio.ended ? 0 : audio.currentTime;
+				p = audio.ended ? 100 : (audio.currentTime / audio.duration) * 100;
+			}
+			if (t || p) stand[li.dataset.src] = { t: Math.round(t * 10) / 10, p: Math.round(p * 100) / 100 };
+		}
+		try {
+			sessionStorage.setItem(STAND, JSON.stringify(stand));
+		} catch {}
+	};
+	try {
+		const stand = JSON.parse(sessionStorage.getItem(STAND) || "{}");
+		for (const li of trackList) {
+			const s = stand[li.dataset.src];
+			if (!s) continue;
+			li._t = s.t || 0;
+			if (s.p) li.style.setProperty("--p", `${s.p}%`);
+		}
+	} catch {}
+	audio.addEventListener("timeupdate", () => performance.now() - gemerkt > 2000 && merken());
+	audio.addEventListener("pause", merken);
+	audio.addEventListener("ended", merken);
+	document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && merken());
+	addEventListener("pagehide", () => {
+		merken();
+		// Mit Zurück kommt die Seite womöglich aus dem Zwischenspeicher des
+		// Browsers wieder, mitten im Hörmodus, aber ohne Ton: sie soll wie
+		// frisch geladen dastehen, mit der Liste
+		lauf++;
+		clearTimeout(startT);
+		clearTimeout(weiterT);
+		clearTimeout(pauseT);
+		if (aktiv) {
+			aktiv = false;
+			stopRow(current);
+			exitListening();
+		}
+		audio.pause();
+	});
 }
 
 // Leichtes Lenis-Smooth-Scrolling; die Snap-Startseite bleibt nativ
