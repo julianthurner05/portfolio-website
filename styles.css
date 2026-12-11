@@ -694,14 +694,15 @@ main.deck > .hero.is-moving {
 		transition-delay: 0s;
 	}
 }
-/* das Visual liegt über dem Schwarz (malt nur Punkte) und geht beim
-   Zurückgehen schnell, bevor sich das Schwarz zusammenzieht */
+/* das Visual liegt über dem Schwarz (malt nur Punkte). Zurück zieht es
+   sich mit dem Schwarz zusammen (abgeschnitten an dessen Rändern,
+   script.js, vizZu; gleiche Dauer und Kurve) und blendet dabei schnell aus */
 #viz {
 	position: fixed;
 	inset: 0;
 	z-index: 1;
 	opacity: 0;
-	transition: opacity 0.45s ease;
+	transition: opacity 0.45s ease, clip-path 0.9s cubic-bezier(0.33, 1, 0.36, 1);
 	pointer-events: none;
 }
 body.viz-in #viz {
@@ -829,13 +830,23 @@ body.listening .t-btn {
 	margin-left: auto;
 }
 /* Hörmodus: Name und Datum fahren auseinander, nach links oben und nach
-   rechts unten, die rote Linie mit dem Datum (script.js). Die Zeile
-   selbst bleibt an ihrem Platz; klicken lassen sich dann nur Name und
-   Datum (anhalten), nicht die leere Fläche dazwischen */
+   rechts unten, die Linie mit dem Datum (script.js). Die Zeile selbst
+   bleibt an ihrem Platz; klicken lassen sich dann nur Name und Datum
+   (anhalten), nicht die leere Fläche dazwischen. Dabei treten sie
+   zurück, damit das Visual durchkommt: weiß, nur halb deckend, auch die
+   Linie (in der Liste rot) */
 .t-title,
 .t-datum,
 .track .t-bar {
-	transition: transform 0.9s cubic-bezier(0.33, 1, 0.36, 1);
+	transition: transform 0.9s cubic-bezier(0.33, 1, 0.36, 1), opacity 0.9s ease, background-color 0.9s ease;
+}
+body.listening .track.current .t-title,
+body.listening .track.current .t-datum,
+body.listening .track.current .t-bar {
+	opacity: 0.5;
+}
+body.listening .track.current .t-bar {
+	background-color: var(--paper);
 }
 @media (prefers-reduced-motion: reduce) {
 	.t-title,

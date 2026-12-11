@@ -813,45 +813,73 @@ function seiteAn(welt) {
 			// Fünf Programme, je Track eines (Index modulo fünf) — alle aus
 			// vielen ganz kleinen Punkten auf Schwarz (die Leinwand bleibt
 			// durchsichtig, das Schwarz liegt darunter), jedes in anderer
-			// Formation. Die Farben der Seite, dunkel und gedeckt, alle etwa
-			// gleich hell (Blau eine Spur dunkler, es leuchtet sonst mehr): sie
-			// glimmen auf dem Schwarz, das Hellste bleibt der Titel. Die Punkte
-			// wachsen mit der Musik nur wenig, alles bewegt sich ruhig
+			// Formation, jedes über den ganzen Bildschirm. Die Farben der
+			// Seite, dunkel und gedeckt, alle etwa gleich hell (Blau eine Spur
+			// dunkler, es leuchtet sonst mehr): sie glimmen auf dem Schwarz.
+			// Die Punkte wachsen mit der Musik nur wenig, alles bewegt sich
+			// ruhig
 			const PAPER = "#4f4e4b", BLUE = "#3b4579", RED = "#773d30", YELLOW = "#5b4f2f";
 			const COLS = [BLUE, RED, YELLOW, PAPER];
-			// Ringe: acht Kreise aus Punkten um die Mitte, alle gleich dicht,
-			// jeder dreht sich langsam in seine Richtung (außen langsamer)
+			// Punkte gesammelt zeichnen: je Farbe ein Pfad und einmal füllen,
+			// so gehen auch ein paar tausend flüssig. Was neben dem Bildschirm
+			// läge, fällt weg. f: Farbe (Index in COLS), d: Durchmesser
+			const punkte = (s) => {
+				const pfade = COLS.map(() => new Path2D());
+				const w = s.width, h = s.height;
+				return {
+					dazu(f, x, y, d) {
+						const r = d / 2;
+						if (x < -r || y < -r || x > w + r || y > h + r) return;
+						pfade[f].moveTo(x + r, y);
+						pfade[f].arc(x, y, r, 0, 2 * Math.PI);
+					},
+					malen() {
+						const ctx = s.drawingContext;
+						for (let f = 0; f < pfade.length; f++) {
+							ctx.fillStyle = COLS[f];
+							ctx.fill(pfade[f]);
+						}
+					},
+				};
+			};
+			// halbe Diagonale: so weit muss reichen, was von der Mitte ausgeht,
+			// damit auch die Ecken etwas haben
+			const halbDiag = (s) => Math.hypot(s.width, s.height) / 2;
+			// Ringe: Kreise aus Punkten um die Mitte bis in die Ecken, alle
+			// gleich dicht; jeder dreht sich in seine Richtung, alle gleich
+			// schnell an ihrem Umfang (außen also langsamer)
 			const kreise = () => {
 				let t = 0;
 				return {
 					init() { t = 0; },
 					draw(s, lv) {
 						s.clear();
+						const P = punkte(s);
 						const cx = s.width / 2, cy = s.height / 2;
-						const u = Math.min(s.width, s.height);
+						const R = halbDiag(s);
+						const RINGE = 14;
+						const dicht = R / 75;
 						const lagen = [lv.low, lv.mid, lv.high];
 						t += 0.0007 + lv.low * 0.001;
-						s.noStroke();
-						s.fill(PAPER);
-						s.circle(cx, cy, 1.6 + lv.low * 2.4);
-						for (let k = 0; k < 8; k++) {
-							const rr = 0.1 + k * 0.06;
-							const n = Math.round(rr * 320);
-							const sp = (k % 2 ? -1 : 1) * (1 - k * 0.1);
+						P.dazu(3, cx, cy, 1.6 + lv.low * 2.4);
+						for (let k = 0; k < RINGE; k++) {
+							const r = (R * (k + 1)) / RINGE;
+							const n = Math.round((2 * Math.PI * r) / dicht);
+							const sp = (k % 2 ? -1 : 1) / (k + 1);
 							const e = lagen[k % 3];
-							s.fill(COLS[k % 4]);
 							for (let i = 0; i < n; i++) {
-								const a = t * sp * 5 + (i / n) * s.TWO_PI;
+								const a = t * sp * 5 + (i / n) * 2 * Math.PI;
 								const w = bins[(i * 3 + k * 7) % bins.length] / 255;
-								s.circle(cx + Math.cos(a) * u * rr, cy + Math.sin(a) * u * rr, 1 + e * 1.4 + w * 1.2);
+								P.dazu(k % 4, cx + Math.cos(a) * r, cy + Math.sin(a) * r, 1 + e * 1.4 + w * 1.2);
 							}
 						}
+						P.malen();
 					},
 				};
 			};
 			// Spirale: Punkte im goldenen Winkel wie die Kerne einer
-			// Sonnenblume, die sich ganz langsam dreht; innen spielen die
-			// tiefen Töne, nach außen die höheren
+			// Sonnenblume, bis in die Ecken, die sich ganz langsam dreht. Jeder
+			// Punkt hört auf einen der tieferen Töne, so glimmt es überall
 			const GOLDEN = Math.PI * (3 - Math.sqrt(5));
 			const spirale = () => {
 				let t = 0;
@@ -859,18 +887,19 @@ function seiteAn(welt) {
 					init() { t = 0; },
 					draw(s, lv) {
 						s.clear();
+						const P = punkte(s);
 						const cx = s.width / 2, cy = s.height / 2;
-						const n = 800;
-						const weite = (Math.min(s.width, s.height) * 0.42) / Math.sqrt(n);
-						t += 0.0005 + lv.low * 0.0008;
-						s.noStroke();
+						const R = halbDiag(s);
+						const n = Math.min(6000, Math.round((R / 11) ** 2));
+						const weite = R / Math.sqrt(n);
+						t += 0.0004 + lv.low * 0.0006;
 						for (let i = 1; i <= n; i++) {
 							const a = i * GOLDEN + t;
 							const r = weite * Math.sqrt(i);
-							const e = bins[Math.floor((i / n) * 64)] / 255;
-							s.fill(COLS[i % 4]);
-							s.circle(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 0.9 + e * 1.6);
+							const e = bins[(i * 13) % 40] / 255;
+							P.dazu(i % 4, cx + Math.cos(a) * r, cy + Math.sin(a) * r, 0.9 + e * 1.6);
 						}
+						P.malen();
 					},
 				};
 			};
@@ -882,63 +911,71 @@ function seiteAn(welt) {
 					init() {},
 					draw(s, lv) {
 						s.clear();
+						const P = punkte(s);
 						const n = Math.max(30, Math.round(s.width / (Math.max(s.width, s.height) / 52)));
 						const c = s.width / n, m = Math.ceil(s.height / c);
-						s.noStroke();
 						let k = 0;
 						for (let y = 0; y < m; y++)
 							for (let x = 0; x < n; x++) {
 								const e = bins[(k * 5) % bins.length] / 255;
-								s.fill(COLS[(x + y) % 4]);
-								s.circle(x * c + c / 2, y * c + c / 2, 0.8 + e * 2.2);
+								P.dazu((x + y) % 4, x * c + c / 2, y * c + c / 2, 0.8 + e * 2.2);
 								k++;
 							}
+						P.malen();
 					},
 				};
 			};
-			// Wellen: acht Reihen Punkte, jede eine ruhige Welle, die mit der
-			// Musik etwas höher schlägt und langsam weiterwandert
+			// Wellen: dreißig Reihen Punkte über die ganze Höhe, jede eine
+			// ruhige Welle, die mit der Musik höher schlägt; sie wandern
+			// zusammen weiter, jede ein wenig gegen die nächste verschoben
+			// und ein wenig in ihrem Tempo. Breite Bildschirme bekommen mehr
+			// Punkte je Reihe, damit die Wellen nicht zerfallen
 			const wellen = () => {
 				let t = 0, hub = 0;
 				return {
 					init() { t = 0; hub = 0; },
 					draw(s, lv) {
 						s.clear();
-						const rows = 8, n = 96;
+						const P = punkte(s);
+						const rows = 30;
+						const n = Math.min(300, Math.max(100, Math.round(s.width / 6)));
+						const zeile = s.height / (rows + 1);
 						t += 0.008 + lv.mid * 0.01;
 						hub += (lv.mid - hub) * 0.04;
-						s.noStroke();
 						for (let r = 0; r < rows; r++) {
-							const y0 = (s.height * (r + 1)) / (rows + 1);
-							const amp = s.height * (0.01 + hub * 0.045) * (1 + r * 0.12);
-							s.fill(COLS[r % 4]);
+							const y0 = zeile * (r + 1);
+							const f = r / rows;
+							const amp = zeile * (0.4 + hub * 0.9) * (1 + f * 0.5);
 							for (let i = 0; i <= n; i++) {
 								const x = (i / n) * s.width;
 								const e = bins[(i * 2 + r * 5) % 64] / 255;
-								s.circle(x, y0 + Math.sin((i / n) * 15.4 + t * (1 + r * 0.15) + r) * amp, 1 + e * 1.3);
+								P.dazu(r % 4, x, y0 + Math.sin((i / n) * 15.4 + t * (1 + f * 0.6) + r * 0.5) * amp, 1 + e * 1.3);
 							}
 						}
+						P.malen();
 					},
 				};
 			};
-			// Bahnen: Punkte auf Ellipsen um die Mitte, jede Bahn in ihrem Tempo
+			// Bahnen: ein Wirbel aus Punkten auf Ellipsen, so breit und hoch
+			// wie der Bildschirm, gleichmäßig verteilt bis in die Ecken; alle
+			// etwa gleich schnell unterwegs (außen also langsamer), so dreht
+			// er sich mit der Zeit zu Spiralarmen
 			const orbits = () => {
-				const N = 200;
+				const N = 1600;
 				return {
 					init() {},
 					draw(s, lv) {
 						s.clear();
+						const P = punkte(s);
 						const cx = s.width / 2, cy = s.height / 2;
-						const u = Math.min(s.width, s.height);
-						s.noStroke();
+						const rx = (s.width / 2) * 1.42, ry = (s.height / 2) * 1.42;
 						for (let i = 0; i < N; i++) {
-							const f = i / N;
-							const e = bins[Math.floor(f * 100)] / 255;
-							const a = s.frameCount * (0.001 + f * 0.016) + i;
-							const r = u * (0.05 + f * 0.52);
-							s.fill(COLS[i % 4]);
-							s.circle(cx + Math.cos(a) * r, cy + Math.sin(a) * r * 0.75, 1 + e * 2.4);
+							const f = Math.sqrt((i + 1) / N);
+							const e = bins[(i * 7) % 48] / 255;
+							const a = s.frameCount * (0.0009 / (f + 0.15)) + i * 2.4;
+							P.dazu(i % 4, cx + Math.cos(a) * rx * f, cy + Math.sin(a) * ry * f, 1 + e * 2.4);
 						}
+						P.malen();
 					},
 				};
 			};
@@ -1016,6 +1053,24 @@ function seiteAn(welt) {
 			grund.style.transformOrigin = `0 ${o.toFixed(1)}px`;
 			grund.style.transform = `scaleY(${s.toFixed(5)})`;
 		};
+		// das Visual reicht beim Zusammenziehen nur so weit wie das Schwarz:
+		// an dessen Rändern abgeschnitten, mit gleicher Dauer und Kurve
+		// (styles.css, #viz), so fällt kein Punkt auf die helle Liste
+		const vizZu = (li) => {
+			if (!vizBox) return;
+			const b = btnOf(li);
+			let oben = -scrollY;
+			for (let el = b; el; el = el.offsetParent) oben += el.offsetTop;
+			const unten = innerHeight - oben - b.offsetHeight;
+			// vom vollen Rahmen aus (von keinem Zuschnitt dorthin springt es,
+			// ohne Übergang); sonst ist das Visual nie zugeschnitten
+			vizBox.style.clipPath = "inset(0px 0px 0px 0px)";
+			void vizBox.offsetWidth;
+			vizBox.style.clipPath = `inset(${Math.max(0, oben).toFixed(1)}px 0px ${Math.max(0, unten).toFixed(1)}px 0px)`;
+		};
+		const vizFrei = () => {
+			if (vizBox) vizBox.style.clipPath = "";
+		};
 		// die Zeile, die weiß auf dem Schwarz steht (nur eine)
 		const weiss = (li) => {
 			for (const z of trackList) if (z !== li) z.classList.remove("auf-schwarz", "verblasst");
@@ -1039,6 +1094,7 @@ function seiteAn(welt) {
 		};
 		const grundAuf = (li) => {
 			clearTimeout(grundT);
+			vizFrei();
 			weiss(li);
 			leisteT = setTimeout(() => leiste(true), reduceMotion ? 400 : 900);
 			// ohne Bewegung blendet das Schwarz nur ein
@@ -1058,7 +1114,6 @@ function seiteAn(welt) {
 			leiste(false);
 			if (!grund.classList.contains("an")) return weiss(null);
 			const verblassen = () => {
-				grund.style.transitionDelay = "";
 				grund.classList.remove("an");
 				if (li) {
 					li.classList.remove("auf-schwarz");
@@ -1068,17 +1123,21 @@ function seiteAn(welt) {
 					weiss(null);
 					grund.style.transition = "none";
 					grund.style.transform = "";
+					vizFrei();
 				}, 500);
 			};
 			if (!li || reduceMotion) return verblassen();
-			// erst geht das Visual (0,45 s), dann zieht sich das Schwarz zusammen
-			grund.style.transitionDelay = "0.2s";
+			// das Schwarz zieht sich zusammen, im selben Zug, in dem Name und
+			// Datum zurück in die Zeile fahren (beide 0,9 s, gleiche Kurve);
+			// das Visual geht mit und blendet dabei aus
 			aufZeile(li, true);
-			grundT = setTimeout(verblassen, 1100);
+			vizZu(li);
+			grundT = setTimeout(verblassen, 900);
 		};
 		// gleich weg, ohne sich zusammenzuziehen (die Seite geht)
 		const grundWeg = () => {
 			clearTimeout(grundT);
+			vizFrei();
 			leiste(false);
 			grund.classList.remove("an");
 			grund.style.transition = "none";
