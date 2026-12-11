@@ -126,7 +126,6 @@ if (trackList.length) {
 			// dieselbe Linie im Mini-Feld
 			if (hinten) mini.style.setProperty("--p", barCur.toFixed(3) + "%");
 		}
-		if (hinten) balkenZeichnen();
 		requestAnimationFrame(bar);
 	})();
 
@@ -492,7 +491,8 @@ if (trackList.length) {
 		aktiv = false;
 		stopRow(li);
 		current = null;
-		const alle = [...trackList];
+		// Stücke ohne Aufnahme (data-bald) überspringt die Jukebox
+		const alle = [...trackList].filter((z) => !z.hasAttribute("data-bald"));
 		const k = alle.indexOf(li) + 1;
 		const id = lauf;
 		// läuft sie ohne Hörmodus (Mini-Feld): nach kurzer Stille gleich das
@@ -520,7 +520,8 @@ if (trackList.length) {
 	});
 	for (const li of trackList) {
 		btnOf(li).addEventListener("click", () => {
-			if (current === li && aktiv && hinten) wiederRein();
+			if (li.hasAttribute("data-bald")) bald(li);
+			else if (current === li && aktiv && hinten) wiederRein();
 			else if (current === li && aktiv) aus();
 			else spiele(li, true);
 		});
@@ -561,61 +562,63 @@ if (trackList.length) {
 	};
 
 	// Mini-Feld unten in der Mitte (styles.css, .hoer-mini): läuft die
-	// Musik ohne Hörmodus weiter, steht hier, was spielt, mit drei Balken,
-	// die mit ihr gehen, und einer feinen roten Linie für den Stand. Ein
-	// Klick auf den Titel öffnet den Hörmodus wieder, die zwei Striche
-	// halten an
+	// Musik ohne Hörmodus weiter, steht hier, was spielt, mit einer feinen
+	// roten Linie für den Stand. Ein Klick auf den Titel öffnet den
+	// Hörmodus wieder, die zwei Striche halten an: das Feld bleibt dabei
+	// stehen, mit einem Dreieck, das weiterspielt
 	const mini = document.createElement("div");
 	mini.className = "hoer-mini";
 	mini.setAttribute("role", "group");
-	mini.setAttribute("aria-label", "Läuft gerade");
 	mini.innerHTML =
-		'<button class="hoer-mini-titel" type="button"><span class="hoer-mini-balken" aria-hidden="true"><i></i><i></i><i></i></span><span class="hoer-mini-name"></span></button>' +
-		'<button class="hoer-mini-stopp" type="button" aria-label="Anhalten"></button>' +
+		'<button class="hoer-mini-titel" type="button"><span class="hoer-mini-name"></span></button>' +
+		'<button class="hoer-mini-stopp" type="button"></button>' +
 		'<span class="hoer-mini-spur" aria-hidden="true"></span>';
 	const miniTitel = mini.querySelector(".hoer-mini-titel");
 	const miniName = mini.querySelector(".hoer-mini-name");
-	const balken = [...mini.querySelectorAll(".hoer-mini-balken i")];
+	const miniKnopf = mini.querySelector(".hoer-mini-stopp");
 	document.body.append(daneben, kreuz, frage, mini);
+	let pausiert = false; // im Mini-Feld angehalten, das Feld bleibt
+	const miniPause = (an) => {
+		pausiert = an;
+		mini.classList.toggle("pausiert", an);
+		mini.setAttribute("aria-label", an ? "Angehalten" : "Läuft gerade");
+		miniKnopf.setAttribute("aria-label", an ? "Abspielen" : "Anhalten");
+	};
+	miniPause(false);
 	const miniZeigen = (li) => {
 		// Titel und Datum wie in der Zeile (Klammern im Light-Schnitt)
 		miniName.replaceChildren(li.querySelector(".t-title").cloneNode(true), " ", li.querySelector(".t-datum").cloneNode(true));
 		miniTitel.setAttribute("aria-label", `${btnOf(li).dataset.name} öffnen`);
-		// ohne Web Audio keine Pegel: dann wippen die Balken von selbst
-		mini.classList.toggle("ohne-pegel", !analyse);
 		mini.style.setProperty("--p", `${parseFloat(li.style.getPropertyValue("--p")) || 0}%`);
+		miniPause(false);
 		hinten = true;
 		mini.classList.add("an");
 	};
 	const miniZu = () => {
 		hinten = false;
+		miniPause(false);
 		mini.classList.remove("an");
 	};
-	// Drei Balken aus Bass, Mitte und Höhe des Klaviers (bis 2,8 kHz;
-	// darüber kommt fast nichts). Jeder misst sich an seinem eigenen
-	// jüngsten Auf und Ab, so gehen alle drei mit, ob die Aufnahme laut
-	// oder leise, hell oder dunkel ist (an zwei Aufnahmen ausprobiert)
-	const pegelWerte = new Uint8Array(128);
-	const BAENDER = [[1, 3], [3, 7], [7, 16]];
-	const spanne = BAENDER.map(() => ({ lo: 1, hi: 0, h: 0.15 }));
-	const balkenZeichnen = () => {
-		if (!analyse || reduceMotion) return;
-		analyse.getByteFrequencyData(pegelWerte);
-		BAENDER.forEach(([a, b], i) => {
-			let s = 0;
-			for (let k = a; k < b; k++) s += pegelWerte[k];
-			const v = s / ((b - a) * 255);
-			const z = spanne[i];
-			z.hi = Math.max(v, z.hi - 0.001);
-			z.lo = Math.min(v, z.lo + 0.001);
-			const ziel = 0.15 + 0.85 * Math.min(1, Math.max(0, (v - z.lo) / Math.max(z.hi - z.lo, 0.15)));
-			z.h += (ziel - z.h) * 0.5;
-			balken[i].style.setProperty("--h", z.h.toFixed(3));
-		});
+	// die zwei Striche: der Ton klingt aus, das Feld bleibt stehen. Zwischen
+	// zwei Stücken bleibt das nächste vorgemerkt
+	const miniAnhalten = () => {
+		if (!hinten || pausiert) return;
+		lauf++;
+		aktiv = false;
+		clearTimeout(startT);
+		clearTimeout(weiterT);
+		if (current) stopRow(current);
+		ausklingen();
+		miniPause(true);
+	};
+	// das Dreieck: weiter, wo es stand (oder das vorgemerkte nächste)
+	const miniWeiter = () => {
+		const li = wartet || current || geladen;
+		if (hinten && li) spiele(li, true, true);
 	};
 
-	// anhalten: zurück zur Liste, mit der Tastatur der Fokus wieder auf
-	// die Zeile (zwischen zwei Stücken im Mini-Feld: auf die letzte)
+	// anhalten (die Frage am Kreuz): zurück zur Liste, mit der Tastatur
+	// der Fokus wieder auf die Zeile
 	const zurueck = (tastatur) => {
 		const li = current || geladen;
 		aus();
@@ -632,10 +635,14 @@ if (trackList.length) {
 	};
 	// aus dem Mini-Feld (oder mit einem Klick auf die laufende Zeile)
 	// zurück in den Hörmodus; die Musik läuft dabei einfach weiter.
-	// Zwischen zwei Stücken: gleich das nächste, im Hörmodus
+	// Zwischen zwei Stücken: gleich das nächste, im Hörmodus; angehalten:
+	// dieses Stück, im Hörmodus weiter, wo es stand
 	const wiederRein = () => {
 		if (!hinten) return;
-		if (!aktiv) return wartet && spiele(wartet, true);
+		if (!aktiv) {
+			const li = wartet || current || geladen;
+			return li && spiele(li, true);
+		}
 		miniZu();
 		knopfText(current, true);
 		enterListening(current);
@@ -645,7 +652,7 @@ if (trackList.length) {
 	weiterKnopf.addEventListener("click", (e) => hintergrund(e.detail === 0));
 	stoppKnopf.addEventListener("click", (e) => aktiv && zurueck(e.detail === 0));
 	miniTitel.addEventListener("click", wiederRein);
-	mini.querySelector(".hoer-mini-stopp").addEventListener("click", (e) => zurueck(e.detail === 0));
+	miniKnopf.addEventListener("click", () => (pausiert ? miniWeiter() : miniAnhalten()));
 	addEventListener("keydown", (e) => {
 		if (e.key !== "Escape") return;
 		if (frageOffen()) {

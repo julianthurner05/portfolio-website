@@ -37,6 +37,8 @@
 	--yellow: #f5c518;
 	--line: 1.5px;
 	--pad: clamp(1.25rem, 3vw, 2.5rem);
+	/* riesige Schrift (Über mich, Musikliste): 7 Geviert über die Breite */
+	--gross: calc((100vw - 2 * var(--pad)) / 7);
 }
 
 * {
@@ -600,7 +602,6 @@ main.deck > .hero.is-moving {
    Rest kommt beim Scrollen; nur wo das Fenster zu niedrig ist, beginnt
    der Text erst unter dem Foto */
 .about {
-	--gross: calc((100vw - 2 * var(--pad)) / 7);
 	--lh: 1;
 	--zeile: calc(var(--gross) * var(--lh));
 	--foto: clamp(8rem, 14vw, 12.5rem);
@@ -652,7 +653,7 @@ main.deck > .hero.is-moving {
 	color: inherit;
 }
 
-/* Hörseite: große Titel links, kleines "play" rechts, viel Luft */
+/* Hörseite: riesige Titel wie auf Über mich, viel Luft */
 .listen {
 	align-content: start;
 	gap: 0;
@@ -741,8 +742,9 @@ body.listening .track.current::before {
 	position: relative;
 }
 /* Die ganze Zeile ist der Knopf (Play, nochmal: Pause): Titel links, das
-   Datum in Klammern rechtsbündig. Passt beides nicht in eine Zeile (Handy),
-   rutscht das Datum in die nächste, ebenfalls rechts. Seine Fläche reicht
+   Datum in Klammern rechtsbündig. Die Schrift ist so riesig wie auf
+   Über mich (--gross), so passt beides nie in eine Zeile: das Datum
+   steht immer darunter, rechts. Seine Fläche reicht
    bis an den Rand der Seite und oben und unten bis zu den Linien (halber
    Abstand), der Text bleibt dabei, wo er war: so wird beim Darüberfahren
    die ganze Zeile invertiert, ohne Lücke zur nächsten */
@@ -759,9 +761,9 @@ body.listening .track.current::before {
 	background: none;
 	color: inherit;
 	font: inherit;
-	font-size: clamp(2.2rem, 6vw, 5rem);
-	letter-spacing: -0.02em;
-	line-height: 1.1;
+	font-size: var(--gross);
+	letter-spacing: -0.03em;
+	line-height: 1;
 	text-align: left;
 	cursor: pointer;
 	-webkit-tap-highlight-color: transparent;
@@ -910,11 +912,11 @@ body.hoer-frage-auf .hoer-frage-daneben {
 	display: block;
 }
 /* Mini-Feld: läuft die Musik ohne Hörmodus weiter, steht unten in der
-   Mitte eine schwarze Pille (wie eine Zeile beim Darüberfahren): drei
-   feine Balken, die mit der Musik gehen, Titel und Datum, rechts zwei
-   Striche zum Anhalten; unten läuft der Stand als feine rote Linie mit.
-   Ein Klick auf den Titel öffnet den Hörmodus wieder. Es bleibt unter
-   der Menüleiste (z-index 30) */
+   Mitte eine schwarze Pille (wie eine Zeile beim Darüberfahren): Titel
+   und Datum, rechts zwei Striche zum Anhalten (angehalten bleibt das
+   Feld, mit einem Dreieck zum Weiterspielen); unten läuft der Stand als
+   feine rote Linie mit. Ein Klick auf den Titel öffnet den Hörmodus
+   wieder. Es bleibt unter der Menüleiste (z-index 30) */
 .hoer-mini {
 	position: fixed;
 	left: 50%;
@@ -973,7 +975,6 @@ body.hoer-frage-auf .hoer-frage-daneben {
 .hoer-mini-titel {
 	display: flex;
 	align-items: center;
-	gap: 0.65em;
 	min-width: 0;
 	padding: 0.7em 0.45em 0.7em 1.1em;
 	text-align: left;
@@ -983,52 +984,17 @@ body.hoer-frage-auf .hoer-frage-daneben {
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
-.hoer-mini-balken {
-	display: flex;
-	align-items: flex-end;
-	gap: 0.2em;
-	flex: none;
-	height: 0.8em;
-}
-.hoer-mini-balken i {
-	width: 1.5px;
-	height: 100%;
-	background: currentColor;
-	transform-origin: center bottom;
-	transform: scaleY(var(--h));
-}
-.hoer-mini-balken i:nth-child(1) {
-	--h: 0.45;
-}
-.hoer-mini-balken i:nth-child(2) {
-	--h: 0.9;
-}
-.hoer-mini-balken i:nth-child(3) {
-	--h: 0.6;
-}
-.hoer-mini.ohne-pegel .hoer-mini-balken i {
-	animation: eq 1.3s ease-in-out infinite alternate;
-}
-.hoer-mini.ohne-pegel .hoer-mini-balken i:nth-child(2) {
-	animation-duration: 0.9s;
-	animation-delay: -0.4s;
-}
-.hoer-mini.ohne-pegel .hoer-mini-balken i:nth-child(3) {
-	animation-duration: 1.7s;
-	animation-delay: -0.8s;
-}
-@media (prefers-reduced-motion: reduce) {
-	.hoer-mini.ohne-pegel .hoer-mini-balken i {
-		animation: none;
-	}
-}
-/* Anhalten: zwei feine Striche wie im Kino */
+/* Anhalten: zwei feine Striche wie im Kino, angehalten das gefüllte
+   Dreieck (.c-play) */
 .hoer-mini-stopp {
 	--zeichen: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M4.75 1.5v13M11.25 1.5v13' fill='none' stroke='%23000' stroke-width='1.5'/%3E%3C/svg%3E");
 	position: relative;
 	flex: none;
 	width: 3em;
 	padding: 0;
+}
+.hoer-mini.pausiert .hoer-mini-stopp {
+	--zeichen: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M4 2.25v11.5L13.5 8z' fill='%23000' stroke='%23000' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 .hoer-mini-stopp::before {
 	content: "";
