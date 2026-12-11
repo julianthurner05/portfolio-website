@@ -102,8 +102,15 @@ async function designSeite(request, env, url) {
 
 // Medien mit Byte-Ranges: der Asset-Server liefert auf "Range" immer die
 // ganze Datei (200); Safari braucht aber 206 mit Content-Range, sonst
-// spielt es Videos (und Musik) nicht. Wir holen die Datei vom Asset-Server und geben
-// gestreamt nur den gewünschten Ausschnitt weiter.
+// spielt es Videos (und Musik) nicht. Und sw.js holt Videos in Stücken zu
+// 1 MiB, also fast nur Ausschnitte.
+// Rechenzeit: der kostenlose Plan erlaubt 10 ms je Anfrage. Einen
+// Ausschnitt selbst aus dem Datenstrom zu schneiden kostet 15–45 ms (jedes
+// Datenpaket muss dabei durch JavaScript), die Datei unverändert
+// durchzureichen 1 ms. Darum, der Reihe nach:
+// - will der Browser alles ("bytes=0-"), geht die Datei unverändert durch
+// - sonst schneidet Cloudflares Cache den Ausschnitt (ausDemCache)
+// - nur wenn das nicht geht, schneiden wir selbst (selbstSchneiden)
 // Hat der Browser die Datei schon (If-None-Match), kommt nur "304
 // unverändert" zurück — sonst lüde jeder Besuch alle Medien neu
 async function serveMedia(request, env, url) {
@@ -115,7 +122,8 @@ async function serveMedia(request, env, url) {
 		const v = request.headers.get(h);
 		if (v) cond.set(h, v);
 	}
-	const res = await env.ASSETS.fetch(new Request(url.toString(), { method: "GET", headers: cond }));
+	const holen = () => env.ASSETS.fetch(new Request(url.toString(), { method: "GET", headers: cond }));
+	let res = await holen();
 	const headers = new Headers(res.headers);
 	headers.set("accept-ranges", "bytes");
 	if (res.status === 304) return new Response(null, { status: 304, headers });
@@ -130,6 +138,73 @@ async function serveMedia(request, env, url) {
 	const ifRange = request.headers.get("if-range");
 	if (ifRange && ifRange !== res.headers.get("etag")) return ganz();
 
+	if (request.method === "GET") {
+		// alles ab dem Anfang (so fragen Chrome und Firefox): unverändert durch
+		const size = Number(res.headers.get("content-length")) || 0;
+		if (size && m[1] !== "" && Number(m[1]) === 0 && (m[2] === "" || Number(m[2]) >= size - 1)) {
+			headers.set("content-range", `bytes 0-${size - 1}/${size}`);
+			headers.set("content-length", String(size));
+			headers.set("x-medien", "ganz");
+			return new Response(res.body, { status: 206, headers });
+		}
+		const c = await ausDemCache(request, res, url, headers);
+		if (c.antwort) return c.antwort;
+		// der Cache hat den Strom schon gelesen: für uns noch einmal holen
+		if (c.verbraucht) {
+			res = await holen();
+			if (!res.ok || !res.body) return new Response(res.body, { status: res.status, headers: res.headers });
+		}
+		headers.set("x-medien", "selbst");
+	}
+	return selbstSchneiden(request, res, headers, m);
+}
+
+// Cloudflares Cache (je Rechenzentrum) schneidet Ausschnitte selbst, ohne
+// dass ein Byte durch JavaScript muss. Dafür bekommt er beim ersten Abruf
+// dort einmal die ganze Datei, unter einem Schlüssel mit ihrem ETag: ändert
+// sich die Datei, gilt gleich die neue. antwort: der Ausschnitt oder null;
+// verbraucht: der Strom von res ist weg (gelesen oder abgebrochen)
+async function ausDemCache(request, res, url, headers) {
+	const cache = globalThis.caches?.default;
+	const etag = res.headers.get("etag");
+	if (!cache || !etag) return { antwort: null, verbraucht: false };
+	const key = new URL(`/__medien${url.pathname}?v=${encodeURIComponent(etag)}`, url).toString();
+	const teil = new Request(key, { headers: { range: request.headers.get("range") } });
+	let verbraucht = false;
+	try {
+		let hit = await cache.match(teil);
+		let art = "cache";
+		if (hit) {
+			verbraucht = true;
+			res.body.cancel().catch(() => {});
+		} else {
+			const kopf = new Headers({
+				"content-type": res.headers.get("content-type") || "application/octet-stream",
+				"cache-control": "public, max-age=2592000",
+				etag,
+			});
+			const len = res.headers.get("content-length");
+			if (len) kopf.set("content-length", len);
+			verbraucht = true;
+			await cache.put(key, new Response(res.body, { headers: kopf }));
+			hit = await cache.match(teil);
+			art = "cache-neu";
+		}
+		const z = hit?.status === 206 && /^bytes (\d+)-(\d+)\/(\d+)$/.exec(hit.headers.get("content-range") || "");
+		if (z) {
+			headers.set("content-range", `bytes ${z[1]}-${z[2]}/${z[3]}`);
+			headers.set("content-length", String(Number(z[2]) - Number(z[1]) + 1));
+			headers.set("x-medien", art);
+			return { antwort: new Response(hit.body, { status: 206, headers }), verbraucht };
+		}
+		hit?.body?.cancel().catch(() => {});
+	} catch {}
+	return { antwort: null, verbraucht };
+}
+
+// Den Ausschnitt selbst aus dem Strom schneiden: geht immer, kostet aber
+// Rechenzeit (siehe oben). HEAD kommt immer hierher, ohne Daten ist es billig
+async function selbstSchneiden(request, res, headers, m) {
 	// Größe aus dem Header; fehlt sie (die Bindung schickt sie nicht
 	// immer mit), einmal ganz lesen — Medien sind ohnehin < 25 MiB
 	let size = Number(res.headers.get("content-length")) || 0;
