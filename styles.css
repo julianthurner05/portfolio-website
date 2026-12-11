@@ -836,42 +836,69 @@ body.listening .hoer-zu {
 	pointer-events: auto;
 	transition: opacity 1.1s ease;
 }
-/* Die Frage am Kreuz: zwei Pillen rechtsbündig darunter, auf Papier
-   über dem Visual. Weiterhören bringt die Liste zurück und lässt die
-   Musik laufen (unten das Mini-Feld), Anhalten führt zurück wie ein
-   zweiter Klick auf die Zeile. Ein Klick daneben (.hoer-frage-daneben,
-   unsichtbar über allem anderen) schließt sie wieder (script.js) */
+/* Die Frage am Kreuz: links daneben, auf seiner Höhe, eine Pille mit
+   beiden Antworten, durch einen Schrägstrich im Light-Schnitt getrennt
+   (wie die Klammern). Sie geht vom Kreuz aus nach links auf.
+   Weiterhören bringt die Liste zurück und lässt die Musik laufen (unten
+   das Mini-Feld), Anhalten führt zurück wie ein zweiter Klick auf die
+   Zeile. Ein Klick daneben (.hoer-frage-daneben, unsichtbar über allem
+   anderen) schließt sie wieder (script.js). Beim Darüberfahren ändert
+   sich nichts, das zeigt der Cursor-Ring; mit der Tastatur wird die
+   Antwort unterstrichen */
 .hoer-frage {
 	position: fixed;
-	top: calc(max(var(--pad), env(safe-area-inset-top)) + 3.4rem);
-	right: var(--pad);
+	top: calc(max(var(--pad), env(safe-area-inset-top)) + 1.7rem);
+	right: calc(var(--pad) + 3.12rem);
 	z-index: 35;
 	display: flex;
-	flex-direction: column;
-	align-items: flex-end;
-	gap: 0.5rem;
+	align-items: baseline;
+	translate: 0 -50%;
+	border: var(--line) solid var(--black);
+	border-radius: 999px;
+	background: var(--paper);
 	color: var(--black);
+	font-size: 1.1rem;
+	line-height: 1.2;
+	white-space: nowrap;
 	opacity: 0;
 	visibility: hidden;
-	translate: 0 -0.4rem;
-	transition: opacity 0.25s ease, translate 0.25s ease, visibility 0s linear 0.25s;
+	clip-path: inset(0 0 0 100% round 999px);
+	transition: clip-path 0.3s ease, opacity 0.3s ease, visibility 0s linear 0.3s;
 }
 body.hoer-frage-auf .hoer-frage {
 	opacity: 1;
 	visibility: visible;
-	translate: 0 0;
-	transition: opacity 0.35s ease, translate 0.35s ease;
+	clip-path: inset(0 0 0 0 round 999px);
+	transition: clip-path 0.5s cubic-bezier(0.33, 1, 0.36, 1), opacity 0.15s ease;
 }
-.hoer-frage .pill {
-	background: var(--paper);
+@media (max-width: 760px) {
+	.hoer-frage {
+		font-size: 0.8rem;
+	}
+}
+.hoer-frage button {
+	padding: 0.36em 0.4em;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
 	-webkit-tap-highlight-color: transparent;
 }
-.hoer-frage .pill:hover,
-.hoer-frage .pill:focus-visible {
-	background: var(--yellow);
-	color: var(--black);
-	border-color: var(--black);
+.hoer-frage button:first-child {
+	padding-left: 0.8em;
+}
+.hoer-frage button:last-child {
+	padding-right: 0.8em;
+}
+.hoer-frage button:focus-visible {
 	outline: none;
+	text-decoration: underline;
+	text-decoration-thickness: 1px;
+	text-underline-offset: 0.2em;
+}
+.hoer-frage .schraeg {
+	font-weight: 300;
 }
 .hoer-frage-daneben {
 	position: fixed;
@@ -925,18 +952,23 @@ body.hoer-frage-auf .hoer-frage-daneben {
 	font: inherit;
 	cursor: pointer;
 	-webkit-tap-highlight-color: transparent;
-	transition: background-color 0.2s ease, color 0.2s ease;
 }
-@media (hover: hover) {
-	.hoer-mini button:hover {
-		background: var(--yellow);
-		color: var(--black);
-	}
-}
+/* auch hier kein Farbwechsel; mit der Tastatur: Titel unterstrichen,
+   um die zwei Striche ein feiner Ring */
 .hoer-mini button:focus-visible {
-	background: var(--yellow);
-	color: var(--black);
 	outline: none;
+}
+.hoer-mini-titel:focus-visible .hoer-mini-name {
+	text-decoration: underline;
+	text-decoration-thickness: 1px;
+	text-underline-offset: 0.2em;
+}
+.hoer-mini-stopp:focus-visible::after {
+	content: "";
+	position: absolute;
+	inset: 0.45em 0.75em 0.45em 0.45em;
+	border: 1px solid currentColor;
+	border-radius: 999px;
 }
 .hoer-mini-titel {
 	display: flex;

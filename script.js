@@ -526,9 +526,10 @@ if (trackList.length) {
 		});
 	}
 	// Kreuz rechts oben im Hörmodus (styles.css, .hoer-zu). Es fragt erst,
-	// mit zwei Pillen darunter: weiterhören (die Liste kommt zurück, die
-	// Musik läuft weiter, unten zeigt das Mini-Feld, was spielt) oder
-	// anhalten (wie ein zweiter Klick auf die Zeile). Ein Klick daneben,
+	// links daneben in einer Pille, durch einen Schrägstrich getrennt:
+	// weiterhören (die Liste kommt zurück, die Musik läuft weiter, unten
+	// zeigt das Mini-Feld, was spielt) oder anhalten (wie ein zweiter
+	// Klick auf die Zeile). Ein Klick daneben,
 	// nochmal aufs Kreuz oder Escape schließt die Frage wieder; Escape im
 	// Hörmodus öffnet sie. Den Fokus führen die Knöpfe nur weiter, wenn
 	// man mit der Tastatur kam (detail 0: Enter oder Leertaste)
@@ -543,16 +544,8 @@ if (trackList.length) {
 	frage.id = "hoer-frage";
 	frage.setAttribute("role", "group");
 	frage.setAttribute("aria-label", "Schließen");
-	const pille = (text) => {
-		const b = document.createElement("button");
-		b.type = "button";
-		b.className = "pill";
-		b.textContent = text;
-		frage.append(b);
-		return b;
-	};
-	const weiterKnopf = pille("Weiterhören");
-	const stoppKnopf = pille("Anhalten");
+	frage.innerHTML = '<button type="button">Weiterhören</button><span class="schraeg" aria-hidden="true">/</span><button type="button">Anhalten</button>';
+	const [weiterKnopf, stoppKnopf] = frage.querySelectorAll("button");
 	const daneben = document.createElement("div");
 	daneben.className = "hoer-frage-daneben";
 	const frageOffen = () => document.body.classList.contains("hoer-frage-auf");
