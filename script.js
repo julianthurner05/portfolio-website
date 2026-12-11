@@ -813,10 +813,14 @@ function seiteAn(welt) {
 			// Fünf Programme, je Track eines (Index modulo fünf) — alle aus
 			// ganz kleinen Punkten auf Schwarz (die Leinwand bleibt durchsichtig,
 			// das Schwarz liegt darunter), jedes in anderer Formation. Die
-			// Farben der Seite, aber gedeckt: ein gutes Stück zum Grau hin und
-			// dunkler, damit sie auf dem Schwarz nicht leuchten
-			const PAPER = "#c9c6bf", BLUE = "#3a4789", RED = "#a9533f", YELLOW = "#bfa55a";
+			// Farben der Seite, aber sehr dunkel und gedeckt, alle etwa gleich
+			// hell: sie glimmen auf dem Schwarz nur, das Hellste bleibt der
+			// Titel. Die Punkte wachsen mit der Musik nur wenig, alles bewegt
+			// sich ruhig
+			const PAPER = "#3f3e3c", BLUE = "#28305a", RED = "#5a2c22", YELLOW = "#4d4226";
 			const COLS = [BLUE, RED, YELLOW, PAPER];
+			// Ringe: vier Kreise aus Punkten um die Mitte, jeder dreht sich
+			// langsam in seine Richtung
 			const kreise = () => {
 				let t = 0;
 				return {
@@ -825,7 +829,7 @@ function seiteAn(welt) {
 						s.clear();
 						const cx = s.width / 2, cy = s.height / 2;
 						const u = Math.min(s.width, s.height);
-						t += 0.0012 + lv.low * 0.002;
+						t += 0.0007 + lv.low * 0.001;
 						s.noStroke();
 						const ringe = [
 							[0.16, BLUE, lv.low, 24, 1],
@@ -838,42 +842,41 @@ function seiteAn(welt) {
 							for (let i = 0; i < n; i++) {
 								const a = t * sp * 5 + (i / n) * s.TWO_PI;
 								const w = bins[(i * 3) % bins.length] / 255;
-								s.circle(cx + Math.cos(a) * u * rr, cy + Math.sin(a) * u * rr, 2 + e * 5 + w * 4);
+								s.circle(cx + Math.cos(a) * u * rr, cy + Math.sin(a) * u * rr, 1.6 + e * 2.4 + w * 2);
 							}
 						}
 						s.fill(PAPER);
-						s.circle(cx, cy, 3 + lv.low * 8);
+						s.circle(cx, cy, 2.5 + lv.low * 4);
 					},
 				};
 			};
-			const puls = () => {
-				let rings = [], cool = 0;
+			// Spirale: Punkte im goldenen Winkel wie die Kerne einer
+			// Sonnenblume, die sich ganz langsam dreht; innen spielen die
+			// tiefen Töne, nach außen die höheren
+			const GOLDEN = Math.PI * (3 - Math.sqrt(5));
+			const spirale = () => {
+				let t = 0;
 				return {
-					init() { rings = []; cool = 0; },
+					init() { t = 0; },
 					draw(s, lv) {
 						s.clear();
 						const cx = s.width / 2, cy = s.height / 2;
-						if (lv.low > 0.4 && cool <= 0) {
-							rings.push([0, COLS[rings.length % 4]]);
-							cool = 12;
-						}
-						cool--;
-						rings = rings.filter((r) => r[0] < s.width * 0.8);
+						const n = 340;
+						const weite = (Math.min(s.width, s.height) * 0.4) / Math.sqrt(n);
+						t += 0.0005 + lv.low * 0.0008;
 						s.noStroke();
-						for (const r of rings) {
-							r[0] += 1.5 + lv.low * 6;
-							const n = Math.max(14, Math.floor(r[0] / 7));
-							s.fill(r[1]);
-							for (let i = 0; i < n; i++) {
-								const a = (i / n) * s.TWO_PI;
-								s.circle(cx + Math.cos(a) * r[0], cy + Math.sin(a) * r[0], 2 + lv.mid * 4);
-							}
+						for (let i = 1; i <= n; i++) {
+							const a = i * GOLDEN + t;
+							const r = weite * Math.sqrt(i);
+							const e = bins[Math.floor((i / n) * 64)] / 255;
+							s.fill(COLS[i % 4]);
+							s.circle(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 1.4 + e * 2.4);
 						}
-						s.fill(PAPER);
-						s.circle(cx, cy, 3 + lv.low * 9);
 					},
 				};
 			};
+			// Raster: Punkte über den ganzen Bildschirm, jeder hört auf
+			// seinen Ton
 			const raster = () => {
 				return {
 					init() {},
@@ -886,31 +889,38 @@ function seiteAn(welt) {
 							for (let x = 0; x < n; x++) {
 								const e = bins[(k * 5) % bins.length] / 255;
 								s.fill(COLS[(x + y) % 4]);
-								s.circle(x * c + c / 2, y * c + c / 2, 1.2 + e * 6);
+								s.circle(x * c + c / 2, y * c + c / 2, 1 + e * 3.5);
 								k++;
 							}
 					},
 				};
 			};
+			// Wellen: sechs Reihen Punkte, jede eine ruhige Welle, die mit der
+			// Musik etwas höher schlägt und langsam weiterwandert
 			const wellen = () => {
+				let t = 0, hub = 0;
 				return {
-					init() {},
+					init() { t = 0; hub = 0; },
 					draw(s, lv) {
 						s.clear();
-						const rows = 6;
+						const rows = 6, n = 48;
+						t += 0.008 + lv.mid * 0.01;
+						hub += (lv.mid - hub) * 0.04;
 						s.noStroke();
 						for (let r = 0; r < rows; r++) {
 							const y0 = (s.height * (r + 1)) / (rows + 1);
+							const amp = s.height * (0.01 + hub * 0.045) * (1 + r * 0.2);
 							s.fill(COLS[r % 4]);
-							for (let i = 0; i < wave.length; i += 10) {
-								const x = (i / wave.length) * s.width;
-								const amp = (0.25 + r * 0.1) * (0.4 + lv.mid * 1.4);
-								s.circle(x, y0 + (wave[(i + r * 60) % wave.length] - 128) * amp, 2 + lv.high * 4);
+							for (let i = 0; i <= n; i++) {
+								const x = (i / n) * s.width;
+								const e = bins[(i * 2 + r * 5) % 64] / 255;
+								s.circle(x, y0 + Math.sin(i * 0.32 + t * (1 + r * 0.15) + r) * amp, 1.4 + e * 2);
 							}
 						}
 					},
 				};
 			};
+			// Bahnen: Punkte auf Ellipsen um die Mitte, jede Bahn in ihrem Tempo
 			const orbits = () => {
 				return {
 					init() {},
@@ -921,15 +931,15 @@ function seiteAn(welt) {
 						s.noStroke();
 						for (let i = 0; i < 80; i++) {
 							const e = bins[i % bins.length] / 255;
-							const a = s.frameCount * (0.002 + i * 0.0004) + i;
+							const a = s.frameCount * (0.001 + i * 0.0002) + i;
 							const r = u * 0.05 + i * u * 0.0072;
 							s.fill(COLS[i % 4]);
-							s.circle(cx + Math.cos(a) * r, cy + Math.sin(a) * r * 0.75, 2 + e * 8);
+							s.circle(cx + Math.cos(a) * r, cy + Math.sin(a) * r * 0.75, 1.6 + e * 4);
 						}
 					},
 				};
 			};
-			const progs = [kreise(), puls(), raster(), wellen(), orbits()];
+			const progs = [kreise(), spirale(), raster(), wellen(), orbits()];
 			let prog = null;
 			let sk = null;
 			new p5((s) => {
@@ -969,9 +979,11 @@ function seiteAn(welt) {
 				},
 			};
 		}
-		// Hinweg (styles.css): die Liste blendet aus, nach EINFAHRT fährt der
-		// Titel auseinander (0,9 s): der Name nach links oben, das Datum in
-		// Klammern nach rechts unten; dazwischen blendet das Visual ein (1,2 s)
+		// Hinweg (styles.css): die Liste blendet aus, das Schwarz breitet sich
+		// aus der Zeile aus und im selben Zug fährt der Titel auseinander
+		// (beide 0,9 s, gleiche Kurve): der Name nach links oben, das Datum in
+		// Klammern nach rechts unten. Nach EINFAHRT, wenn das Schwarz steht,
+		// blendet das Visual ein (1,2 s)
 		const EINFAHRT = 850;
 		let moveTimer = 0;
 		// Scrollposition beim Losspielen (solange kann man nicht scrollen)
@@ -1117,23 +1129,23 @@ function seiteAn(welt) {
 		// Fenster ändert sich im Hörmodus: gleich an die neuen Ecken
 		addEventListener("resize", () => {
 			const li = document.querySelector(".track.current");
-			if (li && document.body.classList.contains("viz-in")) auseinander(li, true);
+			if (li && document.body.classList.contains("listening")) auseinander(li, true);
 		});
 
 		const enterListening = (li) => {
 			ensureViz();
 			if (!document.body.classList.contains("listening")) scrollVorher = scrollY;
-			// das Schwarz breitet sich von der Zeile aus, solange sie noch an
-			// ihrem Platz steht
+			// das Schwarz breitet sich von der Zeile aus (gemessen, solange sie
+			// noch ganz an ihrem Platz steht), und gleichzeitig fährt der Titel
+			// an die Ränder: so bleibt die weiße Schrift immer auf dem Schwarz
 			grundAuf(li);
+			auseinander(li);
 			li.classList.add("current");
 			document.body.classList.add("listening");
 			if (lenis) lenis.stop();
-			// Jukebox: erst blendet der Rest der Liste aus, dann erst fährt
-			// der Titel auseinander und das Visual kommt dazu
+			// Jukebox: das Visual kommt dazu, wenn das Schwarz steht
 			clearTimeout(moveTimer);
 			moveTimer = setTimeout(() => {
-				auseinander(li);
 				document.body.classList.add("viz-in");
 				viz && viz.start(li);
 			}, EINFAHRT);

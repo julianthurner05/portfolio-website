@@ -746,10 +746,10 @@ body.listening .topbar {
 	list-style: none;
 	margin: 0;
 	/* oben beginnt die Liste gleich unter der Menüleiste; unten ist nur
-	   Platz für noch einen, leeren Eintrag (zwei Zeilen und ein Abstand,
-	   mit dem Rand der Seite) */
+	   Platz für ein halbes, leeres Stück (eine Zeile und ein halber
+	   Abstand, mit dem Rand der Seite) */
 	--abstand: clamp(1.2rem, 4.5vh, 3rem);
-	padding: max(2.6rem, 21svh) 0 calc(var(--abstand) + 2 * var(--gross) - var(--pad));
+	padding: max(2.6rem, 21svh) 0 calc(var(--abstand) / 2 + var(--gross) - var(--pad));
 	display: grid;
 	gap: var(--abstand);
 }
