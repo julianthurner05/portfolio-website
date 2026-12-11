@@ -139,7 +139,8 @@ const musik = (() => {
 	// roten Linie für den Stand, auf jeder Seite. Ein Klick auf den Titel
 	// öffnet den Hörmodus wieder (von einer anderen Seite aus geht es dafür
 	// zur Musik), die zwei Striche halten an: das Feld bleibt dabei stehen,
-	// mit einem Dreieck, das weiterspielt
+	// mit einem Dreieck, das weiterspielt. Das kleine Kreuz ganz rechts
+	// beendet die Musik, das Feld geht weg
 	const mini = document.createElement("div");
 	mini.className = "hoer-mini";
 	mini.dataset.bleibt = "";
@@ -147,10 +148,12 @@ const musik = (() => {
 	mini.innerHTML =
 		'<button class="hoer-mini-titel" type="button"><span class="hoer-mini-name"></span></button>' +
 		'<button class="hoer-mini-stopp" type="button"></button>' +
+		'<button class="hoer-mini-weg" type="button" aria-label="Musik beenden"></button>' +
 		'<span class="hoer-mini-spur" aria-hidden="true"></span>';
 	const miniTitel = mini.querySelector(".hoer-mini-titel");
 	const miniName = mini.querySelector(".hoer-mini-name");
 	const miniKnopf = mini.querySelector(".hoer-mini-stopp");
+	const miniWeg = mini.querySelector(".hoer-mini-weg");
 	document.body.append(mini);
 	const miniPause = (an) => {
 		pausiert = an;
@@ -323,8 +326,7 @@ const musik = (() => {
 		current = null;
 		const k = reihe.indexOf(src) + 1;
 		const id = lauf;
-		// das nächste, nach dem letzten wieder das erste; bis es kommt,
-		// gilt die Musik als da (der Seitenwechsel lädt nicht neu)
+		// das nächste, nach dem letzten wieder das erste
 		wartet = reihe[k % reihe.length] || null;
 		if (!wartet) return;
 		// läuft sie ohne Hörmodus (Mini-Feld): nach kurzer Stille gleich das
@@ -395,6 +397,9 @@ const musik = (() => {
 	};
 	miniTitel.addEventListener("click", wiederRein);
 	miniKnopf.addEventListener("click", () => (pausiert ? miniWeiter() : miniAnhalten()));
+	// das Kreuz: aus wie mit Pause in der Liste, nur dass auch das Feld
+	// geht (der Ton klingt aus, das nächste Stück kommt nicht mehr)
+	miniWeg.addEventListener("click", () => hinten && aus());
 
 	// Jede Spur merkt sich ihren Stand für die Sitzung (sessionStorage):
 	// wer neu lädt oder wiederkommt, findet die roten Linien wieder, und
@@ -493,19 +498,17 @@ const musik = (() => {
 		miniFokus: () => miniTitel.focus({ preventScroll: true }),
 		zustand: () => ({ current, geladen, aktiv, hinten }),
 		analyse: () => analyse,
-		// Musik ist da: sie läuft, steht im Mini-Feld oder kommt gleich
-		laeuft: () => aktiv || hinten || !!wartet,
 	};
 })();
 
-// Seitenwechsel: solange Musik da ist (sie läuft, kommt gleich oder steht
-// im Mini-Feld), lädt ein Klick auf einen Link nicht die ganze Seite neu.
-// Die neue Seite kommt im Hintergrund, und nur ihr Inhalt wird
-// ausgetauscht — Player, Mini-Feld und Cursor bleiben. Vorher räumt der
-// Code der alten Seite alles ab, was er angehängt hat (siehe welt), dann
-// startet der Code der neuen (seiteAn). Ohne Musik bleibt alles beim
-// normalen Laden. Zurück und Vorwärts gehen ebenso; führen sie auf eine
-// Seite, die noch richtig geladen wurde, lädt der Browser neu
+// Seitenwechsel ohne Neuladen: ein Klick auf einen Link der Website lädt
+// nie die ganze Seite neu. Die neue Seite kommt im Hintergrund, und nur
+// ihr Inhalt wird ausgetauscht — Player, Mini-Feld und Cursor bleiben,
+// die Musik läuft weiter. Vorher räumt der Code der alten Seite alles ab,
+// was er angehängt hat (siehe welt), dann startet der Code der neuen
+// (seiteAn). Zurück und Vorwärts gehen ebenso: ein Besuch bleibt ein
+// einziges Dokument. Richtig geladen wird nur, was nicht hierher gehört
+// (/schreiben, Dateien, andere Websites) oder wenn das Holen scheitert
 const wechsel = (() => {
 	let seiteFn = null;
 	let welt = null;
@@ -644,7 +647,7 @@ const wechsel = (() => {
 	// Verlauf steht schon dort); danach: läuft, sobald die neue Seite steht
 	const gehe = async (url, { zurueck = false, danach = null } = {}) => {
 		const ziel = new URL(url, location.href);
-		if (!musik.laeuft() || !seiteFn) {
+		if (!seiteFn) {
 			if (zurueck) location.reload();
 			else location.href = ziel.href;
 			return;
@@ -687,7 +690,7 @@ const wechsel = (() => {
 	// Links derselben Website (keine Dateien, nicht /schreiben, keine
 	// Anker auf derselben Seite, nicht in neuem Tab)
 	document.addEventListener("click", (e) => {
-		if (!musik.laeuft() || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+		if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
 		const a = e.target.closest?.("a[href]");
 		if (!a || (a.target && a.target !== "_self") || a.hasAttribute("download")) return;
 		const url = new URL(a.href, location.href);
