@@ -590,30 +590,26 @@ main.deck > .hero.is-moving {
 }
 /* Über mich: das Porträt links oben unter dem Namen, der Text klein
    rechts in der Mitte, weit auseinander (am Handy untereinander) */
+/* Über mich: oben links das Foto, darunter der Text, riesig. So groß,
+   dass das längste Wort ("Vorstellungskraft,", 6,8 Geviert breit) gerade
+   noch in eine Zeile passt (7 Geviert): 2–3 Wörter je Zeile, ohne
+   Trennung. Die erste Zeile steht beim Öffnen genau zur Hälfte über dem
+   unteren Rand, der Rest kommt beim Scrollen; nur wo das Fenster zu
+   niedrig ist, beginnt der Text erst unter dem Foto */
 .about {
-	grid-template-columns: auto auto;
-	grid-template-rows: 1fr;
-	justify-content: space-between;
-	align-content: stretch;
-	gap: 2rem;
+	--gross: calc((100vw - 2 * var(--pad)) / 7);
+	display: block;
+	position: relative;
+	padding-top: max(
+		calc(100svh - var(--gross) / 2),
+		calc(var(--pad) + 2.6rem + clamp(8rem, 14vw, 12.5rem) + 2rem)
+	);
 }
+/* quadratisch zugeschnitten, an seinem alten Platz */
 .about-photo {
-	align-self: start;
-}
-.about-text {
-	align-self: center;
-}
-@media (max-width: 760px) {
-	.about {
-		grid-template-columns: 1fr;
-		grid-template-rows: none;
-		align-content: start;
-		justify-items: start;
-		gap: 2.5rem;
-	}
-}
-/* quadratisch zugeschnitten */
-.about-photo {
+	position: absolute;
+	top: calc(var(--pad) + 2.6rem);
+	left: var(--pad);
 	margin: 0;
 	width: clamp(8rem, 14vw, 12.5rem);
 }
@@ -625,9 +621,10 @@ main.deck > .hero.is-moving {
 }
 .about-text {
 	margin: 0;
-	max-width: 24rem;
-	font-size: 0.875rem;
-	line-height: 1.5;
+	font-size: var(--gross);
+	line-height: 1;
+	letter-spacing: -0.03em;
+	overflow-wrap: break-word;
 }
 .page .cols {
 	display: grid;
