@@ -665,7 +665,7 @@ main.deck > .hero.is-moving {
 
 /* Hörmodus, invertiert: das Schwarz der Zeile (wie beim Darüberfahren)
    breitet sich von ihr aus über den ganzen Bildschirm, darauf bleibt nur
-   der laufende Titel, weiß, dahinter erscheint das p5-Visual. Zurück
+   der laufende Titel, hell, dahinter erscheint das Visual. Zurück
    zieht sich das Schwarz wieder in die Zeile zusammen und verblasst.
    Eine reine Farbfläche, gestaucht und gestreckt (script.js setzt den
    Anfang); ohne eigenen Inhalt kommt Safari auch bei sehr breiten
@@ -713,9 +713,12 @@ body.viz-in #viz {
    Kantenmitten wenig, in den Ecken am meisten, die Mitte bleibt scharf
    — hier über der ganzen Musikseite. Liste, Schwarz, Visual, Name und
    Datum liegen darunter; Menü, Playbar, Kreuz und Ladebild darüber,
-   scharf. Zwei Lagen: eine leichte Unschärfe, die vor dem Rand beginnt,
-   und eine stärkere nur zu den Ecken hin (zusammen etwa so viel wie der
-   Shader dort: 2 bis 7 Pixel) */
+   scharf. Zwei Lagen: eine leichte Unschärfe, die kurz vor dem Rand
+   beginnt, und eine stärkere nur zu den Ecken hin (zusammen etwa so viel
+   wie der Shader dort: 2 bis 7 Pixel). Die Form ist dieselbe Superellipse
+   wie dort; ihre Masken rechnet script.js (linsenMasken), bis dahin
+   bleibt alles scharf. Farbsaum und Drehung bekommen die Punkte im
+   Hörmodus (script.js) */
 .linse {
 	position: fixed;
 	inset: 0;
@@ -723,14 +726,14 @@ body.viz-in #viz {
 	pointer-events: none;
 	-webkit-backdrop-filter: blur(2.5px);
 	backdrop-filter: blur(2.5px);
-	-webkit-mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, transparent 84%, #000 102%);
-	mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, transparent 84%, #000 102%);
+	-webkit-mask: var(--linse-1, linear-gradient(transparent, transparent)) 0 0 / 100% 100% no-repeat;
+	mask: var(--linse-1, linear-gradient(transparent, transparent)) 0 0 / 100% 100% no-repeat;
 }
 .linse-ecken {
 	-webkit-backdrop-filter: blur(6px);
 	backdrop-filter: blur(6px);
-	-webkit-mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, transparent 102%, #000 138%);
-	mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, transparent 102%, #000 138%);
+	-webkit-mask: var(--linse-2, linear-gradient(transparent, transparent)) 0 0 / 100% 100% no-repeat;
+	mask: var(--linse-2, linear-gradient(transparent, transparent)) 0 0 / 100% 100% no-repeat;
 }
 /* Rückweg (Pause) deutlich weicher als der Hinweg */
 .track {
@@ -856,20 +859,29 @@ body.listening .t-btn {
    rechts unten, die Linie mit dem Datum (script.js). Die Zeile selbst
    bleibt an ihrem Platz; klicken lassen sich dann nur Name und Datum
    (anhalten), nicht die leere Fläche dazwischen. Dabei treten sie
-   zurück, damit das Visual durchkommt: weiß, nur halb deckend, auch die
-   Linie (in der Liste rot) */
+   zurück, damit das Visual besser herauskommt: in einem Grau, das wie
+   halb deckendes Weiß aussieht, aber deckt; auch die Linie (in der Liste
+   rot) */
 .t-title,
 .t-datum,
 .track .t-bar {
-	transition: transform 0.9s cubic-bezier(0.33, 1, 0.36, 1), opacity 0.9s ease, background-color 0.9s ease;
+	transition: transform 0.9s cubic-bezier(0.33, 1, 0.36, 1), background-color 0.9s ease;
 }
-body.listening .track.current .t-title,
-body.listening .track.current .t-datum,
-body.listening .track.current .t-bar {
-	opacity: 0.5;
+/* am Desktop werden sie dabei etwas kleiner (script.js), jedes zu seiner
+   Ecke hin */
+.t-title {
+	transform-origin: left top;
+}
+.t-datum {
+	transform-origin: right bottom;
+}
+body.listening .track.current .t-btn {
+	color: #888;
+	color: color-mix(in srgb, var(--paper) 50%, var(--black));
 }
 body.listening .track.current .t-bar {
-	background-color: var(--paper);
+	background-color: #888;
+	background-color: color-mix(in srgb, var(--paper) 50%, var(--black));
 }
 @media (prefers-reduced-motion: reduce) {
 	.t-title,
