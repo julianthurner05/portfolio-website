@@ -727,52 +727,13 @@ body.viz-in #viz {
 	opacity: 1;
 	transition: opacity 1.2s ease;
 }
-/* Linse: wie auf der Design-Seite wird zum Rand hin alles weich, an den
-   Kantenmitten wenig, in den Ecken am meisten, die Mitte bleibt scharf
-   — hier über der ganzen Musikseite. Liste, Schwarz, Visual, Name und
-   Datum liegen darunter; Menü, Playbar, Kreuz und Ladebild darüber,
-   scharf. Zwei Lagen: eine leichte Unschärfe, die kurz vor dem Rand
-   beginnt, und eine stärkere nur zu den Ecken hin (zusammen etwa so viel
-   wie der Shader dort: 2 bis 7 Pixel). Die Form ist dieselbe Superellipse
-   wie dort; ihre Masken rechnet script.js (linsenMasken), bis dahin
-   bleibt alles scharf. Im Hörmodus blendet sie aus: das Visual zeichnet
-   die Linse selbst, mit Unschärfe, Farbsaum und Drehung (script.js) —
-   hier ließe die Unschärfe seine feinen Punkte am Rand verschwinden.
-   Name und Datum stehen dann scharf darüber wie die Schrift über den
-   Bildern der Design-Seite */
-.linse {
-	position: fixed;
-	inset: 0;
-	z-index: 10;
-	pointer-events: none;
-	-webkit-backdrop-filter: blur(2.5px);
-	backdrop-filter: blur(2.5px);
-	-webkit-mask: var(--linse-1, linear-gradient(transparent, transparent)) 0 0 / 100% 100% no-repeat;
-	mask: var(--linse-1, linear-gradient(transparent, transparent)) 0 0 / 100% 100% no-repeat;
-	transition: opacity 2.2s ease, visibility 0s;
-}
-body.listening .linse {
-	opacity: 0;
-	visibility: hidden;
-	transition: opacity 1.1s ease, visibility 0s linear 1.1s;
-}
-/* iPhone-Safari 26 (script.js, html.linse-voll): feste Flächen zeichnet
-   es nicht unter Status- und Adressleiste, dort bliebe die Liste scharf.
-   Die Linse klebt deshalb in der Seite (sticky, ohne Platz zu nehmen),
-   vom oberen bis zum unteren Rand des Bildschirms: um die Statusleiste
-   über dem Fenster */
-html.linse-voll .linse {
-	position: sticky;
-	inset: auto;
-	top: calc(-1 * var(--voll-sb));
-	height: var(--voll-h);
-	margin-bottom: calc(-1 * var(--voll-h));
-}
-/* ebenso im Hörmodus Schwarz und Visual (script.js, html.hoer-voll):
-   in der Seite, die solange nicht scrollt, vom oberen bis zum unteren
-   Rand des Bildschirms (--hoer-oben: wo er in der Seite liegt). Steht
-   die Seite dafür zu weit oben, bekommt sie oben einen Rand und steht
-   um ihn weiter gescrollt (html.hoer-rand, wie beim Ladebild) */
+/* iPhone-Safari 26 (script.js, html.hoer-voll): feste Flächen zeichnet
+   es nicht unter Status- und Adressleiste. Im Hörmodus liegen Schwarz
+   und Visual deshalb in der Seite, die solange nicht scrollt, vom
+   oberen bis zum unteren Rand des Bildschirms (--hoer-oben: wo er in
+   der Seite liegt). Steht die Seite dafür zu weit oben, bekommt sie
+   oben einen Rand und steht um ihn weiter gescrollt (html.hoer-rand,
+   wie beim Ladebild) */
 html.hoer-voll .hoer-grund,
 html.hoer-voll #viz {
 	position: absolute;
@@ -782,12 +743,6 @@ html.hoer-voll #viz {
 }
 html.hoer-rand body {
 	padding-top: var(--voll-sb);
-}
-.linse-ecken {
-	-webkit-backdrop-filter: blur(6px);
-	backdrop-filter: blur(6px);
-	-webkit-mask: var(--linse-2, linear-gradient(transparent, transparent)) 0 0 / 100% 100% no-repeat;
-	mask: var(--linse-2, linear-gradient(transparent, transparent)) 0 0 / 100% 100% no-repeat;
 }
 /* Rückweg (Pause) deutlich weicher als der Hinweg */
 .track {

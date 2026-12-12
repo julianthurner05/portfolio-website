@@ -496,8 +496,6 @@ const musik = (() => {
 		miniFokus: () => miniTitel.focus({ preventScroll: true }),
 		zustand: () => ({ current, geladen, aktiv, hinten }),
 		analyse: () => analyse,
-		// wie weit das Stück ist (Sekunden): danach wandeln sich die Visuals
-		zeit: () => audio.currentTime || 0,
 	};
 })();
 
@@ -715,50 +713,11 @@ const wechsel = (() => {
 	};
 })();
 
-// Alles, was zu einer Seite gehört. Läuft beim Laden und nach jedem
-// Seitenwechsel ohne Neuladen (wechsel) von vorn, mit der Welt dieser
-// Seite: deren addEventListener, requestAnimationFrame, setTimeout,
-// setInterval und Beobachter ersetzen hier die des Fensters, so ist
-// beim Wechsel alles wieder weg. Was am Dokument hängt, nimmt das
-// Signal der Seite mit ({ signal })
-// Linse der Musikseite (styles.css, .linse, und die Punkte im Hörmodus):
-// dieselbe Form wie auf der Design-Seite, eine Superellipse, etwas eckiger
-// als ein Oval (~0,91 an den Kantenmitten, ~1,15 in den Ecken). Ab
-// LINSE[0] beginnt sie, bei LINSE[1] ist sie ganz da
-const LINSE = [0.8, 1.08];
-// die Masken der beiden Lagen Unschärfe, einmal gerechnet und als Bilder
-// an <html> gehängt (--linse-1, --linse-2): die leichte kommt mit dem
-// Beginn der Linse, die stärkere erst zu den Ecken hin
-const linsenMasken = () => {
-	const root = document.documentElement.style;
-	if (root.getPropertyValue("--linse-1")) return;
-	const N = 256;
-	const c = document.createElement("canvas");
-	c.width = c.height = N;
-	const ctx = c.getContext("2d");
-	const glatt = (a, b, x) => {
-		const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-		return t * t * (3 - 2 * t);
-	};
-	[[0, 0.3], [0.35, 0.9]].forEach(([von, bis], i) => {
-		const bild = ctx.createImageData(N, N);
-		for (let y = 0; y < N; y++)
-			for (let x = 0; x < N; x++) {
-				const qx = Math.abs((2 * x + 1) / N - 1);
-				const qy = Math.abs((2 * y + 1) / N - 1);
-				const k = glatt(LINSE[0], LINSE[1], Math.cbrt(qx ** 3 + qy ** 3) / 1.1);
-				bild.data[(y * N + x) * 4 + 3] = Math.round(255 * glatt(von, bis, k));
-			}
-		ctx.putImageData(bild, 0, 0);
-		root.setProperty(`--linse-${i + 1}`, `url(${c.toDataURL()})`);
-	});
-};
-
 // iPhone-Safari 26 beginnt die Seite unter der Statusleiste und meldet
 // dort keine Safe-Area (0). Wie hoch die Statusleiste ist, verrät Safari
 // nicht: das kommt aus der Bildschirmgröße des iPhones. Gebraucht von
 // allem, was bis ganz nach oben reichen soll (Design-Seite: html.bars,
-// Ladebild: html.lader-oben, Musik: html.linse-voll und html.hoer-voll).
+// Ladebild: html.lader-oben, Musik: html.hoer-voll).
 // Gibt { hoch, sb, h } zurück: steht das Gerät aufrecht, Statusleiste
 // über der Seite (0, wenn Safari sie selbst meldet — dann liegt die
 // Seite schon darunter), ganze Bildschirmhöhe; null außerhalb von
@@ -794,6 +753,12 @@ const statusleiste = (() => {
 	};
 })();
 
+// Alles, was zu einer Seite gehört. Läuft beim Laden und nach jedem
+// Seitenwechsel ohne Neuladen (wechsel) von vorn, mit der Welt dieser
+// Seite: deren addEventListener, requestAnimationFrame, setTimeout,
+// setInterval und Beobachter ersetzen hier die des Fensters, so ist
+// beim Wechsel alles wieder weg. Was am Dokument hängt, nimmt das
+// Signal der Seite mit ({ signal })
 function seiteAn(welt) {
 	const { signal, addEventListener, requestAnimationFrame, setTimeout, setInterval, ResizeObserver, MutationObserver } = welt;
 	// Menü am Handy (styles.css, .menu): "Menü" rollt die Punkte von oben
@@ -847,29 +812,6 @@ function seiteAn(welt) {
 	// ihm an und zeigt, was er tut: Zeilen, rote Linien, Hörmodus mit
 	// Schwarz, Visual und Kreuz
 	const trackList = document.querySelectorAll(".track");
-	if (document.querySelector(".linse")) {
-		linsenMasken();
-		// iPhone-Safari 26 (statusleiste): feste Flächen zeichnet es nicht
-		// unter Status- und Adressleiste, dort bliebe die Liste scharf. Die
-		// Linse klebt deshalb in der Seite, vom oberen bis zum unteren Rand
-		// des Bildschirms (styles.css, html.linse-voll). --voll-sb: die
-		// Statusleiste, --voll-h: der ganze Bildschirm (mit etwas Reserve)
-		if (statusleiste) {
-			const root = document.documentElement;
-			const linseVoll = () => {
-				const l = statusleiste();
-				const an = !!(l.hoch && l.sb);
-				if (an) {
-					root.style.setProperty("--voll-sb", `${l.sb}px`);
-					root.style.setProperty("--voll-h", `${l.h + 12}px`);
-				}
-				root.classList.toggle("linse-voll", an);
-			};
-			linseVoll();
-			addEventListener("resize", linseVoll);
-			signal.addEventListener("abort", () => root.classList.remove("linse-voll"));
-		}
-	}
 	if (trackList.length) {
 		const zeilen = new Map([...trackList].map((li) => [li.dataset.src, li]));
 		const btnOf = (li) => li.querySelector(".t-btn");
@@ -906,61 +848,36 @@ function seiteAn(welt) {
 				return s / ((b - a) * 255);
 			};
 
-			// Fünf Programme, je Track eines (Index modulo fünf) — alle aus
-			// vielen kleinen Punkten auf Schwarz (die Leinwand bleibt
-			// durchsichtig, das Schwarz liegt darunter), jedes in anderer
-			// Formation, jedes über den ganzen Bildschirm, keines ganz
-			// gleichmäßig: jeder Punkt steht ein wenig aus der Reihe, manche
-			// fehlen. Die meisten wandeln sich mit dem Stück (musik.zeit, in
-			// Sekunden: kommt man später wieder, steht es da, wo das Stück
-			// steht): die Ringe werden zu Blüten, aus der Spirale wachsen
-			// Speichen, die Wellen kreuzen sich, der Sternenhimmel dreht sich;
-			// nur das Raster steht still. Mit der Musik leuchten die Punkte
-			// auf, alle zugleich, so laut gerade gespielt wird (leuchten,
-			// unten), ohne zu flackern: leise glimmen sie dunkel und gedeckt
-			// in den Farben der Seite (Blau eine Spur dunkler, es leuchtet
-			// sonst mehr), laut werden sie hell
-			const PAPER = "#5f5e5b", BLUE = "#475391", RED = "#914a3a", YELLOW = "#6b5d37";
-			const COLS = [BLUE, RED, YELLOW, PAPER];
-			// dieselben, halb zum Weiß hin: ganz hell
-			const HELL = ["#a2a8c7", "#c6a39b", "#b4ad9a", "#aeadac"];
-			const ALLE = [...COLS, ...HELL];
+			// Fünf Muster, je Track eines (Index modulo fünf), alle aus vielen
+			// kleinen Punkten auf Schwarz (die Leinwand bleibt durchsichtig,
+			// das Schwarz liegt darunter), jedes über den ganzen Bildschirm,
+			// keines ganz gleichmäßig: jeder Punkt steht ein wenig aus der
+			// Reihe, manche fehlen. Sie stehen still. Leuchten tun sie nur,
+			// wenn Musik spielt, alle zugleich, so hell, wie gerade gespielt
+			// wird (leuchten, unten); ohne Musik ist alles ganz dunkel. Die
+			// Farben der Seite, halb zum Weiß hin, jeder Punkt ein wenig
+			// anders stark
+			const FARBEN = ["#a2a8c7", "#c6a39b", "#b4ad9a", "#aeadac"];
 			// Zufall, der bleibt: jeder Punkt hat seine eigenen Werte (wie weit
-			// er aus der Reihe steht, wie groß er ist, wie stark er
-			// aufleuchtet), fest für die ganze Seite, damit nichts flimmert.
+			// er aus der Reihe steht, wie groß er ist, wie stark er leuchtet).
 			// zu: 0 bis 1, ab: -1 bis 1; i: der Punkt, k: welcher Wert
 			const ZUFALL = new Float32Array(1 << 16).map(Math.random);
 			const zu = (i, k) => ZUFALL[(i + k * 16411) & 0xffff];
 			const ab = (i, k) => zu(i, k) * 2 - 1;
 			// seine Größe (Durchmesser, CSS-Pixel): etwa einer, also zwei
-			// Gerätepixel, manche drei. Sie bleibt: wüchse er mit der Musik,
-			// spränge er zwischen zwei und drei Gerätepixeln hin und her
+			// Gerätepixel, manche drei
 			const groesse = (i) => 1 + 0.3 * zu(i, 6);
-			// wie hell er gerade ist (0 bis 1): das Leuchten der Musik, bei
-			// jedem Punkt ein wenig anders stark
-			const hell = (i, g) => g * (0.6 + 0.4 * zu(i, 2));
-			// mal ordentlicher, mal unruhiger (0,2 bis 1)
-			const unruhe = (T, v) => 0.6 + 0.4 * Math.sin(T * 0.021 + v);
-			// Die Punkte zeichnet WebGL (die Grafikkarte): sehr viele kleine
-			// auf einer Fläche so groß wie der Bildschirm wären für die 2D-
-			// Leinwand zu viel, vor allem in Safari, das sie selbst rechnet.
-			// Kleine werden Quadrate aus ganzen Gerätepixeln (so klein sieht
-			// man keinen Unterschied zum Kreis, sie bleiben aber scharf),
-			// größere runde Scheiben mit weicher Kante. Darin auch die Linse,
-			// wie auf der Design-Seite (dort je Bild, hier über den ganzen
-			// Bildschirm, in derselben Form wie über der Liste): zum Rand hin
-			// wird jeder Punkt unscharf, eine weiche Scheibe, größer und
-			// blasser (in den Ecken am meisten), alles dreht sich kaum
-			// merklich gegen den Uhrzeigersinn um die Mitte, und die Farben
-			// laufen auseinander, Rot nach innen, Blau nach außen. Dafür
-			// zeichnet jeder Punkt sich dreimal, je Farbkanal einmal; wo die
-			// drei aufeinanderliegen (fast überall), ergeben sie wieder seine
-			// Farbe. Die Linse über der Liste (styles.css, .linse) blendet im
-			// Hörmodus aus: ihre Unschärfe ließe die feinen Punkte am Rand
-			// verschwinden, als reichte das Visual nicht bis dorthin
+			// wie stark er leuchtet (0,55 bis 1)
+			const staerke = (i) => 0.55 + 0.45 * zu(i, 2);
+			// Die Punkte zeichnet WebGL (die Grafikkarte), einmal, wenn ein
+			// Muster kommt oder sich die Größe ändert: kleine als Quadrate aus
+			// ganzen Gerätepixeln (so klein sieht man keinen Unterschied zum
+			// Kreis, sie bleiben aber scharf), größere als runde Scheiben mit
+			// weicher Kante. Danach ändert sich nur noch, wie hell die ganze
+			// Leinwand ist (ihre Deckkraft), Bild für Bild mit der Musik
 			const leinwand = document.createElement("canvas");
-			leinwand.style.cssText = "display:block;width:100%;height:100%";
-			const glOpt = { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false };
+			leinwand.style.cssText = "display:block;width:100%;height:100%;opacity:0";
+			const glOpt = { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: true };
 			const gl = leinwand.getContext("webgl2", glOpt) || leinwand.getContext("webgl", glOpt);
 			const glMax = gl && (gl instanceof window.WebGLRenderingContext ? gl.getExtension("EXT_blend_minmax")?.MAX_EXT : gl.MAX);
 			const glProg = gl && (() => {
@@ -972,55 +889,38 @@ function seiteAn(welt) {
 				};
 				const pr = gl.createProgram();
 				gl.attachShader(pr, sh(gl.VERTEX_SHADER, `
-					attribute vec4 a;      // x, y, Durchmesser (CSS-Pixel), Farbe (0 bis 3) + wie hell (0 bis knapp 1)
+					attribute vec4 a;      // x, y, Durchmesser (CSS-Pixel), Farbe (0 bis 3) + Stärke (0 bis knapp 1)
 					uniform vec2 flaeche;  // CSS-Pixel
 					uniform vec2 geraet;   // Gerätepixel
-					uniform float kanal;   // 0 Rot, 1 Grün, 2 Blau
-					uniform vec3 farben[8];
-					varying float wert;
+					uniform vec3 farben[4];
+					varying vec4 farbe;    // vormultipliziert
 					varying vec3 kreis;    // Scheibe: Radius innen, außen, Größe (Gerätepixel); Größe 0: Quadrat
 					void main() {
-						vec2 h = flaeche * 0.5;
-						vec2 p = a.xy - h;
-						// Superellipse wie auf der Design-Seite: ~0.91 an den
-						// Kantenmitten, ~1.15 in den Ecken
-						vec2 q = abs(p) / h;
-						float e = pow(max(q.x * q.x * q.x + q.y * q.y * q.y, 1e-6), 1.0 / 3.0) / 1.1;
-						float k = smoothstep(${LINSE[0].toFixed(3)}, ${LINSE[1].toFixed(3)}, e);
-						float th = -0.02 * k;
-						p = vec2(p.x * cos(th) - p.y * sin(th), p.x * sin(th) + p.y * cos(th));
-						p /= 1.0 + 0.006 * k * (1.0 - kanal);
 						float fi = floor(a.w);
-						vec3 f = mix(farben[int(fi)], farben[int(fi) + 4], a.w - fi);
-						wert = kanal < 0.5 ? f.r : kanal < 1.5 ? f.g : f.b;
+						float st = a.w - fi;
+						farbe = vec4(farben[int(fi)] * st, st);
 						vec2 s = geraet / flaeche;
-						vec2 g = (p + h) * s;
+						vec2 g = a.xy * s;
 						float d = a.z * s.x;
-						// unscharf: so viel größer (in den Ecken 5 CSS-Pixel)
-						float u = 5.0 * k * sqrt(k) * s.x;
-						if (u < 0.05 && d < 3.5) {
+						if (d < 3.5) {
 							d = max(1.0, floor(d + 0.5));
 							g = mod(d, 2.0) > 0.5 ? floor(g) + 0.5 : floor(g + 0.5);
 							kreis = vec3(0.0);
 							gl_PointSize = d;
 						} else {
-							// blasser, je unschärfer (nicht ganz so viel, wie
-							// sich das Licht verteilt: sonst verschwänden die
-							// feinen Punkte)
-							wert *= pow(d / (d + u), 0.4);
-							kreis = vec3(max(0.0, d * 0.5 - 0.5), (d + u) * 0.5 + 0.5, d + u + 2.0);
+							kreis = vec3(d * 0.5 - 0.5, d * 0.5 + 0.5, d + 2.0);
 							gl_PointSize = kreis.z;
 						}
 						gl_Position = vec4(g / geraet * vec2(2.0, -2.0) + vec2(-1.0, 1.0), 0.0, 1.0);
 					}`));
 				gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, `
 					precision mediump float;
-					varying float wert;
+					varying vec4 farbe;
 					varying vec3 kreis;
 					void main() {
 						float a = 1.0;
 						if (kreis.z > 0.0) a = 1.0 - smoothstep(kreis.x, kreis.y, length(gl_PointCoord - 0.5) * kreis.z);
-						gl_FragColor = vec4(vec3(wert * a), a);
+						gl_FragColor = farbe * a;
 					}`));
 				gl.linkProgram(pr);
 				return gl.getProgramParameter(pr, gl.LINK_STATUS) ? pr : null;
@@ -1032,277 +932,181 @@ function seiteAn(welt) {
 			document.getElementById("viz").append(leinwand);
 			gl.useProgram(glProg);
 			const uni = (n) => gl.getUniformLocation(glProg, n);
-			const uFlaeche = uni("flaeche"), uGeraet = uni("geraet"), uKanal = uni("kanal");
-			gl.uniform3fv(uni("farben"), ALLE.flatMap((hex) => [0, 2, 4].map((i) => parseInt(hex.slice(1 + i, 3 + i), 16) / 255)));
-			const glPuffer = gl.createBuffer();
-			gl.bindBuffer(gl.ARRAY_BUFFER, glPuffer);
-			let daten = new Float32Array(4 * 8192);
-			gl.bufferData(gl.ARRAY_BUFFER, daten.byteLength, gl.DYNAMIC_DRAW);
+			const uFlaeche = uni("flaeche"), uGeraet = uni("geraet");
+			gl.uniform3fv(uni("farben"), FARBEN.flatMap((hex) => [0, 2, 4].map((i) => parseInt(hex.slice(1 + i, 3 + i), 16) / 255)));
+			gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
 			const aLoc = gl.getAttribLocation(glProg, "a");
 			gl.enableVertexAttribArray(aLoc);
 			gl.vertexAttribPointer(aLoc, 4, gl.FLOAT, false, 0, 0);
 			gl.enable(gl.BLEND);
-			// je Kanal das Hellere: Punkte addieren sich nicht, und die drei
-			// Kanäle eines Punktes ergeben zusammen seine Farbe. Ohne MAX
-			// (sehr alte Geräte) addieren sie sich
+			// je Kanal das Hellere: Punkte, die sich berühren, addieren sich
+			// nicht. Ohne MAX (sehr alte Geräte) addieren sie sich
 			if (glMax) gl.blendEquation(glMax);
 			else gl.blendFunc(gl.ONE, gl.ONE);
 			let glWeg = false;
 			leinwand.addEventListener("webglcontextlost", () => (glWeg = true));
-			// Fläche, die die Programme bekommen: Breite und Höhe in CSS-Pixeln,
-			// so groß wie das Visual (am iPhone größer als das Fenster: bis
-			// unter die Leisten, styles.css)
+			// Fläche: Breite und Höhe in CSS-Pixeln, so groß wie das Visual
+			// (am iPhone größer als das Fenster: bis unter die Leisten,
+			// styles.css). Gibt zurück, ob sie sich geändert hat (dann ist die
+			// Leinwand leer)
 			const L = { width: 0, height: 0, dpr: 0 };
 			const passen = () => {
 				const w = leinwand.clientWidth || innerWidth, h = leinwand.clientHeight || innerHeight, dpr = devicePixelRatio || 1;
-				if (w === L.width && h === L.height && dpr === L.dpr) return;
+				if (w === L.width && h === L.height && dpr === L.dpr) return false;
 				Object.assign(L, { width: w, height: h, dpr });
 				leinwand.width = Math.round(w * dpr);
 				leinwand.height = Math.round(h * dpr);
 				gl.viewport(0, 0, leinwand.width, leinwand.height);
 				gl.uniform2f(uFlaeche, w, h);
 				gl.uniform2f(uGeraet, leinwand.width, leinwand.height);
+				return true;
 			};
-			// Punkte sammeln und alle auf einmal zeichnen. Was neben dem
-			// Bildschirm läge, fällt weg (mit etwas Rand: die Drehung holt
-			// in den Ecken ein Stück herein). f: Farbe (Index in COLS), d:
-			// Durchmesser (CSS-Pixel), hl: wie hell (0 bis 1)
-			const punkte = (s) => {
-				const w = s.width, h = s.height;
-				let n = 0;
-				return {
-					dazu(f, x, y, d, hl) {
-						if (x < -40 || y < -40 || x > w + 40 || y > h + 40) return;
-						if (n * 4 >= daten.length) {
-							const mehr = new Float32Array(daten.length * 2);
-							mehr.set(daten);
-							daten = mehr;
-							gl.bufferData(gl.ARRAY_BUFFER, daten.byteLength, gl.DYNAMIC_DRAW);
-						}
-						const o = n++ * 4;
-						daten[o] = x;
-						daten[o + 1] = y;
-						daten[o + 2] = d;
-						daten[o + 3] = f + Math.min(0.999, Math.max(0, hl));
-					},
-					malen() {
-						if (glWeg) return;
-						gl.colorMask(true, true, true, true);
-						gl.clearColor(0, 0, 0, 0);
-						gl.clear(gl.COLOR_BUFFER_BIT);
-						if (!n) return;
-						gl.bufferSubData(gl.ARRAY_BUFFER, 0, daten.subarray(0, n * 4));
-						for (let k = 0; k < 3; k++) {
-							gl.colorMask(k === 0, k === 1, k === 2, true);
-							gl.uniform1f(uKanal, k);
-							gl.drawArrays(gl.POINTS, 0, n);
-						}
-					},
-				};
+			// ein Muster zeichnen: alle Punkte sammeln, dann auf einmal. Was
+			// neben dem Bildschirm läge, fällt weg. P(f, x, y, d, st) — f:
+			// Farbe (0 bis 3), d: Durchmesser (CSS-Pixel), st: wie stark (0 bis 1)
+			const zeichnen = (muster) => {
+				if (glWeg) return;
+				const w = L.width, h = L.height;
+				const daten = [];
+				muster(w, h, (f, x, y, d, st) => {
+					if (x < -4 || y < -4 || x > w + 4 || y > h + 4) return;
+					daten.push(x, y, d, f + Math.min(0.999, Math.max(0, st)));
+				});
+				gl.clearColor(0, 0, 0, 0);
+				gl.clear(gl.COLOR_BUFFER_BIT);
+				if (!daten.length) return;
+				gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(daten), gl.STATIC_DRAW);
+				gl.drawArrays(gl.POINTS, 0, daten.length / 4);
 			};
-			// halbe Diagonale: so weit muss reichen, was von der Mitte ausgeht,
-			// damit auch die Ecken etwas haben
-			const halbDiag = (s) => Math.hypot(s.width, s.height) / 2;
-			// wie viele Punkte: große Bildschirme bekommen ein paar mehr, kleine
-			// weniger (mit der Wurzel der Fläche, bei 800 × 1025 genau 1,
-			// höchstens 1,3), damit es überall flüssig bleibt
-			const dichte = (s) => Math.min(1.3, Math.max(0.6, Math.sqrt((s.width * s.height) / 820000)));
-			// Ringe: Kreise aus Punkten um die Mitte bis in die Ecken; jeder
-			// dreht sich in seine Richtung (außen langsamer, lauter etwas
-			// schneller). Im Wandel wellen sie sich zu Blüten, alle 40
-			// Sekunden eine, jede mit anderer Blattzahl (drei bis sieben),
-			// und werden dazwischen wieder rund; die Mitte wandert langsam
-			const kreise = () => {
-				let t = 0;
-				return {
-					init() { t = 0; },
-					draw(s, lv) {
-						const P = punkte(s);
-						const T = musik.zeit();
-						const g = lv.glanz;
-						const w = s.width, h = s.height;
-						const cx = w / 2 + w * 0.08 * Math.sin(T * 0.031);
-						const cy = h / 2 + h * 0.06 * Math.sin(T * 0.023 + 1);
-						const R = Math.hypot(Math.max(cx, w - cx), Math.max(cy, h - cy));
-						const RINGE = Math.round(16 * Math.sqrt(dichte(s)));
-						const abstand = R / RINGE;
-						const runde = T / 40;
-						const blaetter = 3 + ((Math.floor(runde) * 2) % 5);
-						const tiefe = 0.07 * Math.sin(Math.PI * (runde % 1)) ** 2;
-						const lage = T * 0.05;
-						const u = unruhe(T, 0);
-						t += (0.0007 + g * 0.001) * lv.dt * 60;
-						P.dazu(3, cx, cy, 2.4, g);
-						let j = 0;
-						for (let k = 0; k < RINGE; k++) {
-							const r0 = abstand * (k + 1);
-							// gleich dicht auf jedem Ring: jeder hat 26 Punkte mehr als der davor
-							const n = 26 * (k + 1);
-							const dreh = (t * 5 * (k % 2 ? -1 : 1)) / (k + 1);
-							for (let i = 0; i < n; i++, j++) {
-								if (zu(j, 3) < 0.12) continue;
-								const a = dreh + ((i + ab(j, 0) * 0.45 * u) / n) * 2 * Math.PI;
-								const r = r0 * (1 + tiefe * Math.sin(blaetter * a + lage + k * 0.15)) + ab(j, 7) * abstand * 0.3 * u;
-								P.dazu(k % 4, cx + Math.cos(a) * r, cy + Math.sin(a) * r, groesse(j), hell(j, g));
-							}
-						}
-						P.malen();
-					},
-				};
+			// Die Abstände sind in CSS-Pixeln, auf jedem Bildschirm gleich:
+			// ein großer bekommt entsprechend mehr Punkte.
+			// Ringe: Kreise aus Punkten um die Mitte bis in die Ecken, gut 30
+			// Pixel auseinander, auf jedem alle 6,5 Pixel ein Punkt
+			const kreise = (w, h, P) => {
+				const cx = w / 2, cy = h / 2;
+				const R = Math.hypot(cx, cy);
+				const RINGE = Math.ceil(R / 30);
+				const abstand = R / RINGE;
+				P(3, cx, cy, 2.4, 1);
+				let j = 0;
+				for (let k = 0; k < RINGE; k++) {
+					const r0 = abstand * (k + 1);
+					const n = Math.round((2 * Math.PI * r0) / 6.5);
+					const lage = zu(k, 5) * 2 * Math.PI;
+					for (let i = 0; i < n; i++, j++) {
+						if (zu(j, 3) < 0.12) continue;
+						const a = lage + ((i + ab(j, 0) * 0.3) / n) * 2 * Math.PI;
+						const r = r0 + ab(j, 7) * abstand * 0.18;
+						P(k % 4, cx + Math.cos(a) * r, cy + Math.sin(a) * r, groesse(j), staerke(j));
+					}
+				}
 			};
 			// Spirale: Punkte im goldenen Winkel wie die Kerne einer
-			// Sonnenblume, bis in die Ecken, die sich ganz langsam dreht. Im
-			// Wandel weicht der Winkel ein klein wenig vom goldenen ab und
-			// kehrt zurück: außen wachsen feine Speichen und Bögen und lösen
-			// sich wieder auf; und die Punkte drängen sich mal zur Mitte, mal
-			// nach außen
+			// Sonnenblume, gleich dicht bis in die Ecken (einer auf 160
+			// Quadratpixel)
 			const GOLDEN = Math.PI * (3 - Math.sqrt(5));
-			const spirale = () => {
-				let t = 0;
-				return {
-					init() { t = 0; },
-					draw(s, lv) {
-						const P = punkte(s);
-						const T = musik.zeit();
-						const g = lv.glanz;
-						const cx = s.width / 2, cy = s.height / 2;
-						const R = halbDiag(s);
-						const n = Math.min(Math.round(4200 * dichte(s)), Math.round((R / 10) ** 2));
-						const weite = R / Math.sqrt(n);
-						const winkel = GOLDEN + (2 / n) * Math.sin(T * 0.035);
-						const p = 0.5 + 0.06 * Math.sin(T * 0.027 + 1);
-						const zit = weite * 0.45 * unruhe(T, 1);
-						t += (0.0004 + g * 0.0006) * lv.dt * 60;
-						for (let i = 1; i <= n; i++) {
-							if (zu(i, 3) < 0.1) continue;
-							const a = i * winkel + t;
-							const r = R * Math.pow(i / n, p);
-							P.dazu(i % 4, cx + Math.cos(a) * r + ab(i, 0) * zit, cy + Math.sin(a) * r + ab(i, 7) * zit, groesse(i), hell(i, g));
-						}
-						P.malen();
-					},
-				};
+			const spirale = (w, h, P) => {
+				const cx = w / 2, cy = h / 2;
+				const R = Math.hypot(cx, cy);
+				const n = Math.round((Math.PI * R * R) / 160);
+				const zit = Math.sqrt(160) * 0.3;
+				for (let i = 1; i <= n; i++) {
+					if (zu(i, 3) < 0.1) continue;
+					const a = i * GOLDEN;
+					const r = R * Math.sqrt(i / n);
+					P(i % 4, cx + Math.cos(a) * r + ab(i, 0) * zit, cy + Math.sin(a) * r + ab(i, 7) * zit, groesse(i), staerke(i));
+				}
 			};
-			// Raster: Punkte über den ganzen Bildschirm, die lange Seite hat
-			// gut sechzig (große Bildschirme mehr). Es steht still, jeder
-			// Punkt fest an seinem Platz, ein wenig aus der Reihe; nur das
-			// Leuchten geht mit der Musik. Die Zufallswerte hängen am Platz im
-			// Raster, nicht an der Reihenfolge
-			const raster = () => {
-				return {
-					init() {},
-					draw(s, lv) {
-						const P = punkte(s);
-						const w = s.width, h = s.height;
-						const c = Math.max(w, h) / (64 * Math.sqrt(dichte(s)));
-						const cx = w / 2, cy = h / 2;
-						const zit = c * 0.18;
-						const mx = Math.ceil(w / 2 / c) + 1;
-						const my = Math.ceil(h / 2 / c) + 1;
-						for (let y = -my; y <= my; y++)
-							for (let x = -mx; x <= mx; x++) {
-								const k = x * 7919 + y * 104729;
-								if (zu(k, 3) < 0.08) continue;
-								P.dazu((x + y) & 3, cx + x * c + ab(k, 0) * zit, cy + y * c + ab(k, 7) * zit, groesse(k), hell(k, lv.glanz));
-							}
-						P.malen();
-					},
-				};
+			// Raster: Punkte über den ganzen Bildschirm, 11 Pixel
+			// auseinander, von der Mitte aus. Die Zufallswerte hängen am
+			// Platz im Raster
+			const raster = (w, h, P) => {
+				const c = 11;
+				const cx = w / 2, cy = h / 2;
+				const zit = c * 0.18;
+				const mx = Math.ceil(w / 2 / c) + 1, my = Math.ceil(h / 2 / c) + 1;
+				for (let y = -my; y <= my; y++)
+					for (let x = -mx; x <= mx; x++) {
+						const k = x * 7919 + y * 104729;
+						if (zu(k, 3) < 0.08) continue;
+						P((x + y) & 3, cx + x * c + ab(k, 0) * zit, cy + y * c + ab(k, 7) * zit, groesse(k), staerke(k));
+					}
 			};
-			// Wellen: gut 30 Reihen Punkte über die ganze Höhe, jede eine
-			// ruhige Welle, die mit der Musik höher schlägt (große Bildschirme
-			// bekommen mehr Reihen und mehr Punkte je Reihe). Im Wandel werden
-			// die Wellen länger und kürzer, und wie weit jede gegen die
-			// nächste verschoben ist, ändert sich: mal laufen sie fast
-			// parallel, mal kreuzen sie sich zu einem Gewebe
-			const wellen = () => {
-				let t = 0, hub = 0;
-				return {
-					init() { t = 0; hub = 0; },
-					draw(s, lv) {
-						const P = punkte(s);
-						const T = musik.zeit();
-						const g = lv.glanz;
-						const rows = Math.round(32 * Math.sqrt(dichte(s)));
-						const n = Math.round(130 * Math.sqrt(dichte(s)));
-						const zeile = s.height / (rows + 1);
-						const schritt = s.width / n;
-						const bogen = 15.4 + 6 * Math.sin(T * 0.033);
-						const versatz = 0.5 + 0.45 * Math.sin(T * 0.024 + 2);
-						const u = unruhe(T, 3);
-						t += (0.008 + g * 0.01) * lv.dt * 60;
-						hub += (g - hub) * (1 - Math.exp(-lv.dt / 0.6));
-						let j = 0;
-						for (let r = 0; r < rows; r++) {
-							const y0 = zeile * (r + 1);
-							const f = r / rows;
-							const amp = zeile * (0.5 + hub * 0.6) * (1 + f * 0.5);
-							for (let i = 0; i <= n; i++, j++) {
-								if (zu(j, 3) < 0.12) continue;
-								const x = (i + ab(j, 0) * 0.45 * u) * schritt;
-								const y = y0 + Math.sin((x / s.width) * bogen + t * (1 + f * 0.6) + r * versatz) * amp + ab(j, 7) * zeile * 0.25 * u;
-								P.dazu(r % 4, x, y, groesse(j), hell(j, g));
-							}
-						}
-						P.malen();
-					},
-				};
+			// Wellen: Reihen Punkte über die ganze Höhe, gut 22 Pixel
+			// auseinander, in jeder alle 4,4 Pixel ein Punkt, jede eine
+			// ruhige Welle (etwa 330 Pixel lang), jede gegen die nächste ein
+			// wenig verschoben: so kreuzen sie sich zu einem feinen Gewebe
+			const wellen = (w, h, P) => {
+				const rows = Math.max(6, Math.round(h / 22) - 1);
+				const zeile = h / (rows + 1);
+				const n = Math.max(20, Math.round(w / 4.4));
+				const schritt = w / n;
+				let j = 0;
+				for (let r = 0; r < rows; r++) {
+					const y0 = zeile * (r + 1);
+					const amp = zeile * 0.8 * (1 + (r / rows) * 0.5);
+					for (let i = 0; i <= n; i++, j++) {
+						if (zu(j, 3) < 0.12) continue;
+						const x = (i + ab(j, 0) * 0.3) * schritt;
+						const y = y0 + Math.sin(x * 0.019 + r * 0.5) * amp + ab(j, 7) * zeile * 0.15;
+						P(r % 4, x, y, groesse(j), staerke(j));
+					}
+				}
 			};
 			// Sternenhimmel: Punkte zufällig über den ganzen Bildschirm
-			// verstreut, die meisten winzig, ein paar größer, manche auch
-			// ohne Musik etwas heller. Der Himmel dreht sich ganz langsam um
-			// die Mitte, innen ein wenig schneller, so verschieben sich die
-			// Sterne gegeneinander; gleich dicht bis in die Ecken (die Scheibe
-			// reicht bis dorthin, was daneben liegt, fällt weg)
-			const sterne = () => {
-				return {
-					init() {},
-					draw(s, lv) {
-						const P = punkte(s);
-						const T = musik.zeit();
-						const g = lv.glanz;
-						const w = s.width, h = s.height;
-						const cx = w / 2, cy = h / 2;
-						const R = halbDiag(s) + 4;
-						const N = Math.round((2600 * dichte(s) * Math.PI * R * R) / (w * h));
-						for (let i = 0; i < N; i++) {
-							const f = Math.sqrt(zu(i, 8));
-							const a = zu(i, 9) * 2 * Math.PI + T * 0.02 * (1 + 0.6 * (1 - f));
-							const d = 0.9 + 1.5 * zu(i, 6) ** 6;
-							const hl = 0.3 * zu(i, 4) ** 3 + hell(i, g);
-							P.dazu(i % 4, cx + Math.cos(a) * R * f, cy + Math.sin(a) * R * f, d, hl);
-						}
-						P.malen();
-					},
-				};
+			// verstreut (einer auf 160 Quadratpixel), die meisten winzig, ein
+			// paar größer, manche heller
+			const sterne = (w, h, P) => {
+				const N = Math.round((w * h) / 160);
+				for (let i = 0; i < N; i++) {
+					const d = 0.9 + 1.5 * zu(i, 6) ** 6;
+					P(i % 4, zu(i, 8) * w, zu(i, 9) * h, d, 0.45 + 0.4 * zu(i, 2) + 0.3 * zu(i, 4) ** 3);
+				}
 			};
-			const progs = [kreise(), spirale(), raster(), wellen(), sterne()];
-			let prog = null;
-			// das Leuchten (0 bis 1): wie laut gerade gespielt wird — die Töne
-			// von 170 bis 1400 Hz, wo das Klavier am meisten klingt (gemessen
-			// an den Stücken: leise Stellen um 0,45, laute bis 0,92) — und
-			// dazu jeder Anschlag, der über das Mittel der letzten Sekunden
-			// hinausgeht. Geglättet, schnell hinauf und langsamer hinab: so
-			// atmet es mit dem Spiel, ohne zu flackern
-			let glanz = 0, mittel = 0, zuletzt = 0;
+			const muster = [kreise, spirale, raster, wellen, sterne];
+			let jetzt = null; // das Muster dieses Stücks
+			let gemalt = null; // das, was gerade auf der Leinwand steht
+			// das Leuchten (0 bis 1): nur, wenn Musik spielt. Gemessen an den
+			// Tönen von 170 bis 1400 Hz, wo das Klavier am meisten klingt (an
+			// den Stücken: Stille unter 0,15, ganz leise Stellen 0,25 bis
+			// 0,45, laute bis 0,93): sobald etwas zu hören ist, glimmen die
+			// Punkte (0,3), je lauter, desto heller, und jeder Anschlag, der
+			// über das Mittel der letzten Sekunden hinausgeht, hebt sie noch
+			// ein Stück. Geglättet, schnell hinauf und langsamer hinab: so
+			// atmet es mit dem Spiel, ohne zu flackern, und ohne Musik ist es
+			// ganz dunkel
+			let glanz = 0, mittel = 0, zuletzt = 0, gezeigt = 0;
 			const leuchten = (dt) => {
 				const v = band(1, 8);
-				mittel += (v - mittel) * (1 - Math.exp(-dt / 1.5));
-				const ziel = Math.min(1, Math.max(0, ((v - 0.42) / 0.5) * 0.8 + Math.min(0.35, Math.max(0, v - mittel) * 2.5)));
-				glanz += (ziel - glanz) * (1 - Math.exp(-dt / (ziel > glanz ? 0.06 : 0.4)));
+				// das Mittel steigt schneller, als es fällt: so leuchtet der
+				// Anfang eines Stücks nicht wie ein einziger großer Anschlag
+				mittel += (v - mittel) * (1 - Math.exp(-dt / (v > mittel ? 0.4 : 1.5)));
+				const x = Math.min(1, Math.max(0, (v - 0.15) / 0.2));
+				const hoerbar = x * x * (3 - 2 * x);
+				const pegel = Math.min(1, Math.max(0, (v - 0.35) / 0.55));
+				const ziel = Math.min(1, hoerbar * (0.3 + 0.55 * pegel + Math.min(0.3, Math.max(0, v - mittel) * 2)));
+				glanz += (ziel - glanz) * (1 - Math.exp(-dt / (ziel > glanz ? 0.05 : 0.35)));
 				return glanz;
 			};
-			// zeichnet, solange das Visual zu sehen ist (jedes Bild neu)
+			// läuft, solange das Visual zu sehen ist: misst die Musik und
+			// stellt die Helligkeit; neu gezeichnet wird nur, wenn ein anderes
+			// Muster kommt oder sich die Größe ändert
 			let laeuft = false;
-			const bild = (jetzt) => {
+			const bild = (t) => {
 				if (!laeuft) return;
 				requestAnimationFrame(bild);
-				passen();
+				if (passen() || gemalt !== jetzt) {
+					zeichnen(jetzt);
+					gemalt = jetzt;
+				}
 				an.getByteFrequencyData(bins);
-				const dt = zuletzt ? Math.min(0.1, Math.max(0, (jetzt - zuletzt) / 1000)) : 1 / 60;
-				zuletzt = jetzt;
-				const lv = { low: band(1, 8), mid: band(8, 40), high: band(40, 110), dt, glanz: leuchten(dt) };
-				if (prog) prog.draw(L, lv);
+				const dt = zuletzt ? Math.min(0.1, Math.max(0, (t - zuletzt) / 1000)) : 1 / 60;
+				zuletzt = t;
+				const g = leuchten(dt);
+				if (Math.abs(g - gezeigt) > 0.002 || (g < 0.002 && gezeigt)) {
+					gezeigt = g < 0.002 ? 0 : g;
+					leinwand.style.opacity = gezeigt.toFixed(3);
+				}
 			};
 			// die Seite geht: Schleife aus, Grafikkontext frei
 			signal.addEventListener("abort", () => {
@@ -1314,15 +1118,15 @@ function seiteAn(welt) {
 				start(li) {
 					clearTimeout(stopT);
 					const idx = Array.prototype.indexOf.call(trackList, li);
-					prog = progs[((idx % progs.length) + progs.length) % progs.length];
-					passen();
-					prog.init(L);
-					if (!laeuft) {
-						laeuft = true;
-						requestAnimationFrame(bild);
-					}
+					jetzt = muster[((idx % muster.length) + muster.length) % muster.length];
+					if (laeuft) return;
+					// beginnt dunkel
+					glanz = mittel = zuletzt = gezeigt = 0;
+					leinwand.style.opacity = "0";
+					laeuft = true;
+					requestAnimationFrame(bild);
 				},
-				// zeichnet weiter, bis es ganz ausgeblendet ist (styles.css: 0,45 s)
+				// misst weiter, bis es ganz ausgeblendet ist (styles.css: 0,45 s)
 				stop() {
 					clearTimeout(stopT);
 					stopT = setTimeout(() => (laeuft = false), 600);
