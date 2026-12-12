@@ -193,8 +193,9 @@ const musik = (() => {
 
 	// Pause: der Ton klingt so lange aus, wie die Liste zum Wiederkommen
 	// braucht (styles.css: 2,2 s). Zwischen zwei Stücken: zurück zur
-	// Liste (2,4 s), kurz stehen, dann das nächste. Nach dem letzten
-	// gleitet die Liste nach oben (1,6 s), dann kommt das erste
+	// Liste (2,4 s), kurz stehen, dann das nächste. Steht das nicht ganz im
+	// Bild, gleitet die Liste erst zu ihm (1,6 s; nach dem letzten nach
+	// oben zum ersten)
 	const AUSKLANG = 2.2;
 	const ZWISCHEN = 3500;
 	const NACH_OBEN = 2000;
@@ -337,18 +338,15 @@ const musik = (() => {
 		}
 		ansicht.raus();
 		// Jukebox: erst zurück zur Liste, dann von selbst das nächste (ist
-		// die Musikseite inzwischen zu, im Mini-Feld)
+		// die Musikseite inzwischen zu, im Mini-Feld). Steht es nicht ganz im
+		// Bild, gleitet die Liste vorher zu ihm hin (nach dem letzten wieder
+		// nach oben): so geht es dort auf, wo man es sieht, und das Kreuz
+		// führt auch dorthin zurück
 		const weiter = () => id === lauf && spiele(wartet, false, !ansicht);
-		if (k < reihe.length) {
-			weiterT = setTimeout(weiter, ZWISCHEN);
-			return;
-		}
-		// nach dem letzten: die Liste gleitet wieder nach oben, dann geht
-		// es von vorn los
 		weiterT = setTimeout(() => {
 			if (id !== lauf) return;
-			ansicht?.nachOben();
-			weiterT = setTimeout(weiter, NACH_OBEN);
+			const gleitet = ansicht ? ansicht.hin(k < reihe.length ? wartet : null) : false;
+			weiterT = setTimeout(weiter, gleitet ? NACH_OBEN : ZWISCHEN - 2000);
 		}, 2000);
 	});
 
@@ -756,6 +754,46 @@ const linsenMasken = () => {
 	});
 };
 
+// iPhone-Safari 26 beginnt die Seite unter der Statusleiste und meldet
+// dort keine Safe-Area (0). Wie hoch die Statusleiste ist, verrät Safari
+// nicht: das kommt aus der Bildschirmgröße des iPhones. Gebraucht von
+// allem, was bis ganz nach oben reichen soll (Design-Seite: html.bars,
+// Ladebild: html.lader-oben, Musik: html.linse-voll und html.hoer-voll).
+// Gibt { hoch, sb, h } zurück: steht das Gerät aufrecht, Statusleiste
+// über der Seite (0, wenn Safari sie selbst meldet — dann liegt die
+// Seite schon darunter), ganze Bildschirmhöhe; null außerhalb von
+// iPhone-Safari
+const statusleiste = (() => {
+	const ua = navigator.userAgent;
+	if (!/iPhone/.test(ua) || !/Safari\//.test(ua) || /CriOS|FxiOS|EdgiOS|OPiOS|GSA\//.test(ua) || navigator.standalone) return null;
+	const STATUS = {
+		"375x667": 20,
+		"375x812": 50,
+		"390x844": 47,
+		"393x852": 59,
+		"402x874": 62,
+		"414x896": 48,
+		"428x926": 47,
+		"430x932": 59,
+		"440x956": 62,
+	};
+	return () => {
+		const w = Math.min(screen.width, screen.height);
+		const h = Math.max(screen.width, screen.height);
+		const hoch = innerHeight > innerWidth;
+		if (!hoch) return { hoch, sb: 0, h };
+		// nur kurz zum Messen in der Seite (sie soll davon nicht länger werden)
+		const probe = document.createElement("div");
+		probe.style.cssText =
+			"position:absolute;top:0;left:0;width:1px;height:100lvh;padding-top:env(safe-area-inset-top);visibility:hidden;pointer-events:none";
+		document.body.appendChild(probe);
+		const env = parseFloat(getComputedStyle(probe).paddingTop) || 0;
+		const sb = env ? 0 : STATUS[`${w}x${h}`] ?? Math.min(70, Math.max(20, Math.round((h - probe.offsetHeight) / 2)));
+		probe.remove();
+		return { hoch, sb, h };
+	};
+})();
+
 function seiteAn(welt) {
 	const { signal, addEventListener, requestAnimationFrame, setTimeout, setInterval, ResizeObserver, MutationObserver } = welt;
 	// Menü am Handy (styles.css, .menu): "Menü" rollt die Punkte von oben
@@ -809,7 +847,29 @@ function seiteAn(welt) {
 	// ihm an und zeigt, was er tut: Zeilen, rote Linien, Hörmodus mit
 	// Schwarz, Visual und Kreuz
 	const trackList = document.querySelectorAll(".track");
-	if (document.querySelector(".linse")) linsenMasken();
+	if (document.querySelector(".linse")) {
+		linsenMasken();
+		// iPhone-Safari 26 (statusleiste): feste Flächen zeichnet es nicht
+		// unter Status- und Adressleiste, dort bliebe die Liste scharf. Die
+		// Linse klebt deshalb in der Seite, vom oberen bis zum unteren Rand
+		// des Bildschirms (styles.css, html.linse-voll). --voll-sb: die
+		// Statusleiste, --voll-h: der ganze Bildschirm (mit etwas Reserve)
+		if (statusleiste) {
+			const root = document.documentElement;
+			const linseVoll = () => {
+				const l = statusleiste();
+				const an = !!(l.hoch && l.sb);
+				if (an) {
+					root.style.setProperty("--voll-sb", `${l.sb}px`);
+					root.style.setProperty("--voll-h", `${l.h + 12}px`);
+				}
+				root.classList.toggle("linse-voll", an);
+			};
+			linseVoll();
+			addEventListener("resize", linseVoll);
+			signal.addEventListener("abort", () => root.classList.remove("linse-voll"));
+		}
+	}
 	if (trackList.length) {
 		const zeilen = new Map([...trackList].map((li) => [li.dataset.src, li]));
 		const btnOf = (li) => li.querySelector(".t-btn");
@@ -847,41 +907,38 @@ function seiteAn(welt) {
 			};
 
 			// Fünf Programme, je Track eines (Index modulo fünf) — alle aus
-			// vielen kleinen Punkten auf Schwarz (zwei Gerätepixel; die
-			// Leinwand bleibt durchsichtig, das Schwarz liegt darunter), jedes in
-			// anderer Formation, jedes über den ganzen Bildschirm, keines ganz
-			// gleichmäßig: jeder Punkt tanzt ein wenig aus der Reihe, manche
-			// fehlen, und welche aufleuchten, ist Zufall. Und jedes wandelt
-			// sich mit dem Stück (musik.zeit, in Sekunden: kommt man später
-			// wieder, steht es da, wo das Stück steht): die Ringe werden zu
-			// Blüten, aus der Spirale wachsen Speichen, das Raster wogt, die
-			// Wellen kreuzen sich, der Wirbel dreht sich auf und wieder zu;
-			// dazu wird alles mal ordentlicher, mal unruhiger. Die Farben der
-			// Seite, dunkel und gedeckt, alle etwa gleich hell (Blau eine Spur
-			// dunkler, es leuchtet sonst mehr): sie glimmen leise auf dem
-			// Schwarz. Leuchtet ein Punkt auf, wird er heller und etwas größer
+			// vielen kleinen Punkten auf Schwarz (die Leinwand bleibt
+			// durchsichtig, das Schwarz liegt darunter), jedes in anderer
+			// Formation, jedes über den ganzen Bildschirm, keines ganz
+			// gleichmäßig: jeder Punkt steht ein wenig aus der Reihe, manche
+			// fehlen. Die meisten wandeln sich mit dem Stück (musik.zeit, in
+			// Sekunden: kommt man später wieder, steht es da, wo das Stück
+			// steht): die Ringe werden zu Blüten, aus der Spirale wachsen
+			// Speichen, die Wellen kreuzen sich, der Sternenhimmel dreht sich;
+			// nur das Raster steht still. Mit der Musik leuchten die Punkte
+			// auf, alle zugleich, so laut gerade gespielt wird (leuchten,
+			// unten), ohne zu flackern: leise glimmen sie dunkel und gedeckt
+			// in den Farben der Seite (Blau eine Spur dunkler, es leuchtet
+			// sonst mehr), laut werden sie hell
 			const PAPER = "#5f5e5b", BLUE = "#475391", RED = "#914a3a", YELLOW = "#6b5d37";
 			const COLS = [BLUE, RED, YELLOW, PAPER];
-			// dieselben, knapp ein Drittel zum Weiß hin: aufleuchtend
-			const LICHT = ["#7d86b1", "#b18075", "#978d72", "#8e8e8b"];
-			const ALLE = [...COLS, ...LICHT];
+			// dieselben, halb zum Weiß hin: ganz hell
+			const HELL = ["#a2a8c7", "#c6a39b", "#b4ad9a", "#aeadac"];
+			const ALLE = [...COLS, ...HELL];
 			// Zufall, der bleibt: jeder Punkt hat seine eigenen Werte (wie weit
-			// er aus der Reihe tanzt, wie groß er ist, auf welchen Ton er hört,
-			// ab wann er aufleuchtet), fest für die ganze Seite, damit nichts
-			// flimmert. zu: 0 bis 1, ab: -1 bis 1; i: der Punkt, k: welcher Wert
+			// er aus der Reihe steht, wie groß er ist, wie stark er
+			// aufleuchtet), fest für die ganze Seite, damit nichts flimmert.
+			// zu: 0 bis 1, ab: -1 bis 1; i: der Punkt, k: welcher Wert
 			const ZUFALL = new Float32Array(1 << 16).map(Math.random);
 			const zu = (i, k) => ZUFALL[(i + k * 16411) & 0xffff];
 			const ab = (i, k) => zu(i, k) * 2 - 1;
-			// sein Ton: einer der unteren sechzig, zufällig (0 bis 1)
-			const ton = (i) => bins[2 + ((zu(i, 1) * 58) | 0)] / 255;
-			// seine Größe ohne Musik (Durchmesser, CSS-Pixel): etwa einer,
-			// also zwei Gerätepixel, manche drei
+			// seine Größe (Durchmesser, CSS-Pixel): etwa einer, also zwei
+			// Gerätepixel, manche drei. Sie bleibt: wüchse er mit der Musik,
+			// spränge er zwischen zwei und drei Gerätepixeln hin und her
 			const groesse = (i) => 1 + 0.3 * zu(i, 6);
-			// er leuchtet auf, wenn sein Ton laut genug ist (jeder hat seine
-			// eigene Schwelle), und ab und zu von selbst, ganz kurz, wie ein
-			// Funke
-			const leuchtet = (i, e, T) =>
-				e > 0.62 + 0.36 * zu(i, 2) || Math.sin(T * (0.6 + 1.6 * zu(i, 4)) + zu(i, 5) * 6.283) > 0.996;
+			// wie hell er gerade ist (0 bis 1): das Leuchten der Musik, bei
+			// jedem Punkt ein wenig anders stark
+			const hell = (i, g) => g * (0.6 + 0.4 * zu(i, 2));
 			// mal ordentlicher, mal unruhiger (0,2 bis 1)
 			const unruhe = (T, v) => 0.6 + 0.4 * Math.sin(T * 0.021 + v);
 			// Die Punkte zeichnet WebGL (die Grafikkarte): sehr viele kleine
@@ -891,12 +948,16 @@ function seiteAn(welt) {
 			// man keinen Unterschied zum Kreis, sie bleiben aber scharf),
 			// größere runde Scheiben mit weicher Kante. Darin auch die Linse,
 			// wie auf der Design-Seite (dort je Bild, hier über den ganzen
-			// Bildschirm; die Unschärfe macht styles.css, .linse, in derselben
-			// Form): zum Rand hin dreht sich alles kaum merklich gegen den
-			// Uhrzeigersinn um die Mitte, und die Farben laufen auseinander,
-			// Rot nach innen, Blau nach außen. Dafür zeichnet jeder Punkt sich
-			// dreimal, je Farbkanal einmal; wo die drei aufeinanderliegen (fast
-			// überall), ergeben sie wieder seine Farbe
+			// Bildschirm, in derselben Form wie über der Liste): zum Rand hin
+			// wird jeder Punkt unscharf, eine weiche Scheibe, größer und
+			// blasser (in den Ecken am meisten), alles dreht sich kaum
+			// merklich gegen den Uhrzeigersinn um die Mitte, und die Farben
+			// laufen auseinander, Rot nach innen, Blau nach außen. Dafür
+			// zeichnet jeder Punkt sich dreimal, je Farbkanal einmal; wo die
+			// drei aufeinanderliegen (fast überall), ergeben sie wieder seine
+			// Farbe. Die Linse über der Liste (styles.css, .linse) blendet im
+			// Hörmodus aus: ihre Unschärfe ließe die feinen Punkte am Rand
+			// verschwinden, als reichte das Visual nicht bis dorthin
 			const leinwand = document.createElement("canvas");
 			leinwand.style.cssText = "display:block;width:100%;height:100%";
 			const glOpt = { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false };
@@ -911,13 +972,13 @@ function seiteAn(welt) {
 				};
 				const pr = gl.createProgram();
 				gl.attachShader(pr, sh(gl.VERTEX_SHADER, `
-					attribute vec4 a;      // x, y, Durchmesser (CSS-Pixel), Farbe (0 bis 7)
+					attribute vec4 a;      // x, y, Durchmesser (CSS-Pixel), Farbe (0 bis 3) + wie hell (0 bis knapp 1)
 					uniform vec2 flaeche;  // CSS-Pixel
 					uniform vec2 geraet;   // Gerätepixel
 					uniform float kanal;   // 0 Rot, 1 Grün, 2 Blau
 					uniform vec3 farben[8];
 					varying float wert;
-					varying float rand;    // Radius in Gerätepixeln, 0: Quadrat
+					varying vec3 kreis;    // Scheibe: Radius innen, außen, Größe (Gerätepixel); Größe 0: Quadrat
 					void main() {
 						vec2 h = flaeche * 0.5;
 						vec2 p = a.xy - h;
@@ -929,29 +990,36 @@ function seiteAn(welt) {
 						float th = -0.02 * k;
 						p = vec2(p.x * cos(th) - p.y * sin(th), p.x * sin(th) + p.y * cos(th));
 						p /= 1.0 + 0.006 * k * (1.0 - kanal);
-						vec3 f = farben[int(a.w + 0.5)];
+						float fi = floor(a.w);
+						vec3 f = mix(farben[int(fi)], farben[int(fi) + 4], a.w - fi);
 						wert = kanal < 0.5 ? f.r : kanal < 1.5 ? f.g : f.b;
 						vec2 s = geraet / flaeche;
 						vec2 g = (p + h) * s;
 						float d = a.z * s.x;
-						if (d < 3.5) {
+						// unscharf: so viel größer (in den Ecken 5 CSS-Pixel)
+						float u = 5.0 * k * sqrt(k) * s.x;
+						if (u < 0.05 && d < 3.5) {
 							d = max(1.0, floor(d + 0.5));
 							g = mod(d, 2.0) > 0.5 ? floor(g) + 0.5 : floor(g + 0.5);
-							rand = 0.0;
+							kreis = vec3(0.0);
 							gl_PointSize = d;
 						} else {
-							rand = d * 0.5;
-							gl_PointSize = d + 2.0;
+							// blasser, je unschärfer (nicht ganz so viel, wie
+							// sich das Licht verteilt: sonst verschwänden die
+							// feinen Punkte)
+							wert *= pow(d / (d + u), 0.4);
+							kreis = vec3(max(0.0, d * 0.5 - 0.5), (d + u) * 0.5 + 0.5, d + u + 2.0);
+							gl_PointSize = kreis.z;
 						}
 						gl_Position = vec4(g / geraet * vec2(2.0, -2.0) + vec2(-1.0, 1.0), 0.0, 1.0);
 					}`));
 				gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, `
 					precision mediump float;
 					varying float wert;
-					varying float rand;
+					varying vec3 kreis;
 					void main() {
 						float a = 1.0;
-						if (rand > 0.0) a = clamp(rand + 0.5 - length(gl_PointCoord - 0.5) * (2.0 * rand + 2.0), 0.0, 1.0);
+						if (kreis.z > 0.0) a = 1.0 - smoothstep(kreis.x, kreis.y, length(gl_PointCoord - 0.5) * kreis.z);
 						gl_FragColor = vec4(vec3(wert * a), a);
 					}`));
 				gl.linkProgram(pr);
@@ -981,10 +1049,12 @@ function seiteAn(welt) {
 			else gl.blendFunc(gl.ONE, gl.ONE);
 			let glWeg = false;
 			leinwand.addEventListener("webglcontextlost", () => (glWeg = true));
-			// Fläche, die die Programme bekommen: Breite und Höhe in CSS-Pixeln
-			const L = { width: 0, height: 0, dpr: 0, clear() {} };
+			// Fläche, die die Programme bekommen: Breite und Höhe in CSS-Pixeln,
+			// so groß wie das Visual (am iPhone größer als das Fenster: bis
+			// unter die Leisten, styles.css)
+			const L = { width: 0, height: 0, dpr: 0 };
 			const passen = () => {
-				const w = innerWidth, h = innerHeight, dpr = devicePixelRatio || 1;
+				const w = leinwand.clientWidth || innerWidth, h = leinwand.clientHeight || innerHeight, dpr = devicePixelRatio || 1;
 				if (w === L.width && h === L.height && dpr === L.dpr) return;
 				Object.assign(L, { width: w, height: h, dpr });
 				leinwand.width = Math.round(w * dpr);
@@ -996,17 +1066,13 @@ function seiteAn(welt) {
 			// Punkte sammeln und alle auf einmal zeichnen. Was neben dem
 			// Bildschirm läge, fällt weg (mit etwas Rand: die Drehung holt
 			// in den Ecken ein Stück herein). f: Farbe (Index in COLS), d:
-			// Durchmesser (CSS-Pixel), hell: aufleuchtend
+			// Durchmesser (CSS-Pixel), hl: wie hell (0 bis 1)
 			const punkte = (s) => {
 				const w = s.width, h = s.height;
 				let n = 0;
 				return {
-					dazu(f, x, y, d, hell) {
+					dazu(f, x, y, d, hl) {
 						if (x < -40 || y < -40 || x > w + 40 || y > h + 40) return;
-						if (hell) {
-							d += 0.5;
-							f += 4;
-						}
 						if (n * 4 >= daten.length) {
 							const mehr = new Float32Array(daten.length * 2);
 							mehr.set(daten);
@@ -1017,7 +1083,7 @@ function seiteAn(welt) {
 						daten[o] = x;
 						daten[o + 1] = y;
 						daten[o + 2] = d;
-						daten[o + 3] = f;
+						daten[o + 3] = f + Math.min(0.999, Math.max(0, hl));
 					},
 					malen() {
 						if (glWeg) return;
@@ -1042,45 +1108,42 @@ function seiteAn(welt) {
 			// höchstens 1,3), damit es überall flüssig bleibt
 			const dichte = (s) => Math.min(1.3, Math.max(0.6, Math.sqrt((s.width * s.height) / 820000)));
 			// Ringe: Kreise aus Punkten um die Mitte bis in die Ecken; jeder
-			// dreht sich in seine Richtung (außen langsamer). Im Wandel wellen
-			// sie sich zu Blüten, alle 40 Sekunden eine, jede mit anderer
-			// Blattzahl (drei bis sieben), und werden dazwischen wieder rund;
-			// die Mitte wandert langsam
+			// dreht sich in seine Richtung (außen langsamer, lauter etwas
+			// schneller). Im Wandel wellen sie sich zu Blüten, alle 40
+			// Sekunden eine, jede mit anderer Blattzahl (drei bis sieben),
+			// und werden dazwischen wieder rund; die Mitte wandert langsam
 			const kreise = () => {
 				let t = 0;
 				return {
 					init() { t = 0; },
 					draw(s, lv) {
-						s.clear();
 						const P = punkte(s);
 						const T = musik.zeit();
+						const g = lv.glanz;
 						const w = s.width, h = s.height;
 						const cx = w / 2 + w * 0.08 * Math.sin(T * 0.031);
 						const cy = h / 2 + h * 0.06 * Math.sin(T * 0.023 + 1);
 						const R = Math.hypot(Math.max(cx, w - cx), Math.max(cy, h - cy));
 						const RINGE = Math.round(16 * Math.sqrt(dichte(s)));
 						const abstand = R / RINGE;
-						const lagen = [lv.low, lv.mid, lv.high];
 						const runde = T / 40;
 						const blaetter = 3 + ((Math.floor(runde) * 2) % 5);
 						const tiefe = 0.07 * Math.sin(Math.PI * (runde % 1)) ** 2;
 						const lage = T * 0.05;
 						const u = unruhe(T, 0);
-						t += 0.0007 + lv.low * 0.001;
-						P.dazu(3, cx, cy, 1.8 + lv.low * 1.8, false);
+						t += (0.0007 + g * 0.001) * lv.dt * 60;
+						P.dazu(3, cx, cy, 2.4, g);
 						let j = 0;
 						for (let k = 0; k < RINGE; k++) {
 							const r0 = abstand * (k + 1);
 							// gleich dicht auf jedem Ring: jeder hat 26 Punkte mehr als der davor
 							const n = 26 * (k + 1);
 							const dreh = (t * 5 * (k % 2 ? -1 : 1)) / (k + 1);
-							const e0 = lagen[k % 3];
 							for (let i = 0; i < n; i++, j++) {
 								if (zu(j, 3) < 0.12) continue;
 								const a = dreh + ((i + ab(j, 0) * 0.45 * u) / n) * 2 * Math.PI;
 								const r = r0 * (1 + tiefe * Math.sin(blaetter * a + lage + k * 0.15)) + ab(j, 7) * abstand * 0.3 * u;
-								const e = ton(j);
-								P.dazu(k % 4, cx + Math.cos(a) * r, cy + Math.sin(a) * r, groesse(j) + e0 * 0.3 + e * 0.5, leuchtet(j, e, T));
+								P.dazu(k % 4, cx + Math.cos(a) * r, cy + Math.sin(a) * r, groesse(j), hell(j, g));
 							}
 						}
 						P.malen();
@@ -1099,9 +1162,9 @@ function seiteAn(welt) {
 				return {
 					init() { t = 0; },
 					draw(s, lv) {
-						s.clear();
 						const P = punkte(s);
 						const T = musik.zeit();
+						const g = lv.glanz;
 						const cx = s.width / 2, cy = s.height / 2;
 						const R = halbDiag(s);
 						const n = Math.min(Math.round(4200 * dichte(s)), Math.round((R / 10) ** 2));
@@ -1109,49 +1172,38 @@ function seiteAn(welt) {
 						const winkel = GOLDEN + (2 / n) * Math.sin(T * 0.035);
 						const p = 0.5 + 0.06 * Math.sin(T * 0.027 + 1);
 						const zit = weite * 0.45 * unruhe(T, 1);
-						t += 0.0004 + lv.low * 0.0006;
+						t += (0.0004 + g * 0.0006) * lv.dt * 60;
 						for (let i = 1; i <= n; i++) {
 							if (zu(i, 3) < 0.1) continue;
 							const a = i * winkel + t;
 							const r = R * Math.pow(i / n, p);
-							const e = ton(i);
-							P.dazu(i % 4, cx + Math.cos(a) * r + ab(i, 0) * zit, cy + Math.sin(a) * r + ab(i, 7) * zit, groesse(i) + e * 0.6, leuchtet(i, e, T));
+							P.dazu(i % 4, cx + Math.cos(a) * r + ab(i, 0) * zit, cy + Math.sin(a) * r + ab(i, 7) * zit, groesse(i), hell(i, g));
 						}
 						P.malen();
 					},
 				};
 			};
 			// Raster: Punkte über den ganzen Bildschirm, die lange Seite hat
-			// gut sechzig (große Bildschirme mehr). Im Wandel wogt es: eine
-			// weite, langsame Welle zieht hindurch und biegt die Reihen, mal
-			// kaum, mal deutlich, und das Ganze neigt sich ein wenig hin und
-			// her (darum reicht es über die Ränder hinaus, so weit nötig). Die
-			// Zufallswerte hängen am Platz im Raster, nicht an der Reihenfolge
+			// gut sechzig (große Bildschirme mehr). Es steht still, jeder
+			// Punkt fest an seinem Platz, ein wenig aus der Reihe; nur das
+			// Leuchten geht mit der Musik. Die Zufallswerte hängen am Platz im
+			// Raster, nicht an der Reihenfolge
 			const raster = () => {
 				return {
 					init() {},
 					draw(s, lv) {
-						s.clear();
 						const P = punkte(s);
-						const T = musik.zeit();
 						const w = s.width, h = s.height;
 						const c = Math.max(w, h) / (64 * Math.sqrt(dichte(s)));
-						const wog = c * 1.2 * Math.sin(T * 0.045) ** 2;
-						const neig = 0.05 * Math.sin(T * 0.019);
-						const cs = Math.cos(neig), sn = Math.sin(neig);
 						const cx = w / 2, cy = h / 2;
-						const zit = c * 0.3 * unruhe(T, 2);
-						const rand = wog + zit + c;
-						const mx = Math.ceil((w / 2 + (h / 2) * Math.abs(sn) + rand) / c);
-						const my = Math.ceil((h / 2 + (w / 2) * Math.abs(sn) + rand) / c);
+						const zit = c * 0.18;
+						const mx = Math.ceil(w / 2 / c) + 1;
+						const my = Math.ceil(h / 2 / c) + 1;
 						for (let y = -my; y <= my; y++)
 							for (let x = -mx; x <= mx; x++) {
 								const k = x * 7919 + y * 104729;
 								if (zu(k, 3) < 0.08) continue;
-								const gy = y * c + wog * Math.sin(x * c * 0.005 + T * 0.3) + ab(k, 7) * zit;
-								const gx = x * c + wog * Math.sin(y * c * 0.006 + T * 0.4) + ab(k, 0) * zit;
-								const e = ton(k);
-								P.dazu((x + y) & 3, cx + gx * cs - gy * sn, cy + gx * sn + gy * cs, groesse(k) + e * 0.7, leuchtet(k, e, T));
+								P.dazu((x + y) & 3, cx + x * c + ab(k, 0) * zit, cy + y * c + ab(k, 7) * zit, groesse(k), hell(k, lv.glanz));
 							}
 						P.malen();
 					},
@@ -1168,9 +1220,9 @@ function seiteAn(welt) {
 				return {
 					init() { t = 0; hub = 0; },
 					draw(s, lv) {
-						s.clear();
 						const P = punkte(s);
 						const T = musik.zeit();
+						const g = lv.glanz;
 						const rows = Math.round(32 * Math.sqrt(dichte(s)));
 						const n = Math.round(130 * Math.sqrt(dichte(s)));
 						const zeile = s.height / (rows + 1);
@@ -1178,67 +1230,78 @@ function seiteAn(welt) {
 						const bogen = 15.4 + 6 * Math.sin(T * 0.033);
 						const versatz = 0.5 + 0.45 * Math.sin(T * 0.024 + 2);
 						const u = unruhe(T, 3);
-						t += 0.008 + lv.mid * 0.01;
-						hub += (lv.mid - hub) * 0.04;
+						t += (0.008 + g * 0.01) * lv.dt * 60;
+						hub += (g - hub) * (1 - Math.exp(-lv.dt / 0.6));
 						let j = 0;
 						for (let r = 0; r < rows; r++) {
 							const y0 = zeile * (r + 1);
 							const f = r / rows;
-							const amp = zeile * (0.5 + hub * 1.2) * (1 + f * 0.5);
+							const amp = zeile * (0.5 + hub * 0.6) * (1 + f * 0.5);
 							for (let i = 0; i <= n; i++, j++) {
 								if (zu(j, 3) < 0.12) continue;
 								const x = (i + ab(j, 0) * 0.45 * u) * schritt;
 								const y = y0 + Math.sin((x / s.width) * bogen + t * (1 + f * 0.6) + r * versatz) * amp + ab(j, 7) * zeile * 0.25 * u;
-								const e = ton(j);
-								P.dazu(r % 4, x, y, groesse(j) + e * 0.6, leuchtet(j, e, T));
+								P.dazu(r % 4, x, y, groesse(j), hell(j, g));
 							}
 						}
 						P.malen();
 					},
 				};
 			};
-			// Bahnen: ein Wirbel mit fünf Spiralarmen aus Punkten, auf
-			// Ellipsen so breit und hoch wie der Bildschirm, bis in die Ecken;
-			// um jeden Arm streuen die Punkte zufällig, mal enger, mal weiter.
-			// Er dreht sich langsam, und im Wandel dreht er sich auf (innen
-			// weiter als außen) zu engen Windungen und wieder zurück zu weiten
-			// Armen; dabei wird er mal breiter, mal höher
-			const orbits = () => {
-				const ARME = 5;
+			// Sternenhimmel: Punkte zufällig über den ganzen Bildschirm
+			// verstreut, die meisten winzig, ein paar größer, manche auch
+			// ohne Musik etwas heller. Der Himmel dreht sich ganz langsam um
+			// die Mitte, innen ein wenig schneller, so verschieben sich die
+			// Sterne gegeneinander; gleich dicht bis in die Ecken (die Scheibe
+			// reicht bis dorthin, was daneben liegt, fällt weg)
+			const sterne = () => {
 				return {
 					init() {},
 					draw(s, lv) {
-						s.clear();
-						const N = Math.round(3500 * dichte(s));
 						const P = punkte(s);
 						const T = musik.zeit();
-						const cx = s.width / 2, cy = s.height / 2;
-						const form = 1 + 0.12 * Math.sin(T * 0.029);
-						const rx = (s.width / 2) * 1.42 * form, ry = ((s.height / 2) * 1.42) / form;
-						const auf = 10 - 7 * Math.cos(T * 0.035);
-						const dreh = T * 0.03;
-						const streu = 0.16 + 0.22 * unruhe(T, 4);
+						const g = lv.glanz;
+						const w = s.width, h = s.height;
+						const cx = w / 2, cy = h / 2;
+						const R = halbDiag(s) + 4;
+						const N = Math.round((2600 * dichte(s) * Math.PI * R * R) / (w * h));
 						for (let i = 0; i < N; i++) {
-							// gleich dicht über die Fläche, ein wenig mehr zur Mitte
-							const f = Math.pow(zu(i, 8), 0.55);
-							const a = dreh + ((i % ARME) * 2 * Math.PI) / ARME + (auf * 0.15) / (f + 0.15) + ab(i, 0) * Math.abs(ab(i, 9)) * streu * 2;
-							const e = ton(i);
-							P.dazu(i % 4, cx + Math.cos(a) * rx * f, cy + Math.sin(a) * ry * f, groesse(i) + e * 0.6, leuchtet(i, e, T));
+							const f = Math.sqrt(zu(i, 8));
+							const a = zu(i, 9) * 2 * Math.PI + T * 0.02 * (1 + 0.6 * (1 - f));
+							const d = 0.9 + 1.5 * zu(i, 6) ** 6;
+							const hl = 0.3 * zu(i, 4) ** 3 + hell(i, g);
+							P.dazu(i % 4, cx + Math.cos(a) * R * f, cy + Math.sin(a) * R * f, d, hl);
 						}
 						P.malen();
 					},
 				};
 			};
-			const progs = [kreise(), spirale(), raster(), wellen(), orbits()];
+			const progs = [kreise(), spirale(), raster(), wellen(), sterne()];
 			let prog = null;
+			// das Leuchten (0 bis 1): wie laut gerade gespielt wird — die Töne
+			// von 170 bis 1400 Hz, wo das Klavier am meisten klingt (gemessen
+			// an den Stücken: leise Stellen um 0,45, laute bis 0,92) — und
+			// dazu jeder Anschlag, der über das Mittel der letzten Sekunden
+			// hinausgeht. Geglättet, schnell hinauf und langsamer hinab: so
+			// atmet es mit dem Spiel, ohne zu flackern
+			let glanz = 0, mittel = 0, zuletzt = 0;
+			const leuchten = (dt) => {
+				const v = band(1, 8);
+				mittel += (v - mittel) * (1 - Math.exp(-dt / 1.5));
+				const ziel = Math.min(1, Math.max(0, ((v - 0.42) / 0.5) * 0.8 + Math.min(0.35, Math.max(0, v - mittel) * 2.5)));
+				glanz += (ziel - glanz) * (1 - Math.exp(-dt / (ziel > glanz ? 0.06 : 0.4)));
+				return glanz;
+			};
 			// zeichnet, solange das Visual zu sehen ist (jedes Bild neu)
 			let laeuft = false;
-			const bild = () => {
+			const bild = (jetzt) => {
 				if (!laeuft) return;
 				requestAnimationFrame(bild);
 				passen();
 				an.getByteFrequencyData(bins);
-				const lv = { low: band(1, 8), mid: band(8, 40), high: band(40, 110) };
+				const dt = zuletzt ? Math.min(0.1, Math.max(0, (jetzt - zuletzt) / 1000)) : 1 / 60;
+				zuletzt = jetzt;
+				const lv = { low: band(1, 8), mid: band(8, 40), high: band(40, 110), dt, glanz: leuchten(dt) };
 				if (prog) prog.draw(L, lv);
 			};
 			// die Seite geht: Schleife aus, Grafikkontext frei
@@ -1268,13 +1331,57 @@ function seiteAn(welt) {
 		}
 		// Hinweg (styles.css): die Liste blendet aus, das Schwarz breitet sich
 		// aus der Zeile aus und im selben Zug fährt der Titel auseinander
-		// (beide 0,9 s, gleiche Kurve): der Name nach links oben, das Datum in
-		// Klammern nach rechts unten. Nach EINFAHRT, wenn das Schwarz steht,
-		// blendet das Visual ein (1,2 s)
-		const EINFAHRT = 850;
+		// (beide 1,6 s, gleiche Kurve; zurück schneller, 0,9 s): der Name nach
+		// links oben, das Datum in Klammern nach rechts unten. Nach EINFAHRT,
+		// wenn das Schwarz (fast) steht, blendet das Visual ein (1,2 s)
+		const EINFAHRT = 1100;
+		const AUFGEHEN = 1600;
 		let moveTimer = 0;
 		// Scrollposition beim Losspielen (solange kann man nicht scrollen)
 		let scrollVorher = 0;
+		const springe = (top) => {
+			if (lenis) lenis.scrollTo(top, { immediate: true, force: true });
+			else window.scrollTo({ top, behavior: "instant" });
+		};
+		// iPhone-Safari 26 (statusleiste): feste Flächen zeichnet es nicht
+		// unter Status- und Adressleiste. Im Hörmodus liegen Schwarz und
+		// Visual dort deshalb in der Seite, vom oberen bis zum unteren Rand
+		// des Bildschirms (styles.css, html.hoer-voll; gescrollt wird
+		// solange nicht): ihr oberer Rand um die Statusleiste über dem
+		// Fenster. Steht die Seite dafür zu weit oben, bekommt sie oben
+		// einen Rand und steht um ihn weiter gescrollt (html.hoer-rand, wie
+		// beim Ladebild); beides fällt weg, wenn sich das Schwarz ganz
+		// zurückgezogen hat. voll: { sb, h, rand } solange an
+		let voll = null;
+		const vollAus = () => {
+			if (!voll) return;
+			const root = document.documentElement;
+			root.classList.remove("hoer-voll");
+			if (voll.rand) {
+				root.classList.remove("hoer-rand");
+				springe(Math.max(0, scrollY - voll.rand));
+			}
+			voll = null;
+		};
+		const vollAn = () => {
+			const l = statusleiste?.();
+			if (!l?.hoch || !l.sb) return vollAus();
+			const root = document.documentElement;
+			voll ??= { sb: l.sb, h: l.h + 12, rand: 0 };
+			Object.assign(voll, { sb: l.sb, h: l.h + 12 });
+			root.style.setProperty("--voll-sb", `${l.sb}px`);
+			root.style.setProperty("--voll-h", `${voll.h}px`);
+			if (!voll.rand && scrollY < l.sb) {
+				voll.rand = l.sb;
+				root.classList.add("hoer-rand");
+				springe(scrollY + voll.rand);
+			}
+			root.style.setProperty("--hoer-oben", `${Math.max(0, scrollY - l.sb)}px`);
+			root.classList.add("hoer-voll");
+		};
+		// das Schwarz und das Visual: wie weit ihr oberer Rand über dem
+		// Fenster liegt (G), und wie hoch sie sind (H)
+		const flaeche = () => (voll ? { G: voll.sb, H: voll.h } : { G: 0, H: innerHeight });
 
 		// Das Schwarz (styles.css, .hoer-grund): eine Fläche über der Liste,
 		// unter dem Visual und der laufenden Zeile. Sie beginnt genau auf der
@@ -1295,7 +1402,9 @@ function seiteAn(welt) {
 			let oben = -scrollY;
 			if (amPlatz) for (let el = b; el; el = el.offsetParent) oben += el.offsetTop;
 			else oben = b.getBoundingClientRect().top;
-			const s = Math.min(1, b.offsetHeight / innerHeight);
+			const { G, H } = flaeche();
+			oben += G;
+			const s = Math.min(1, b.offsetHeight / H);
 			const o = s < 1 ? oben / (1 - s) : 0;
 			grund.style.transformOrigin = `0 ${o.toFixed(1)}px`;
 			grund.style.transform = `scaleY(${s.toFixed(5)})`;
@@ -1306,9 +1415,10 @@ function seiteAn(welt) {
 		const vizZu = (li) => {
 			if (!vizBox) return;
 			const b = btnOf(li);
-			let oben = -scrollY;
+			const { G, H } = flaeche();
+			let oben = G - scrollY;
 			for (let el = b; el; el = el.offsetParent) oben += el.offsetTop;
-			const unten = innerHeight - oben - b.offsetHeight;
+			const unten = H - oben - b.offsetHeight;
 			// vom vollen Rahmen aus (von keinem Zuschnitt dorthin springt es,
 			// ohne Übergang); sonst ist das Visual nie zugeschnitten
 			vizBox.style.clipPath = "inset(0px 0px 0px 0px)";
@@ -1343,7 +1453,7 @@ function seiteAn(welt) {
 			clearTimeout(grundT);
 			vizFrei();
 			weiss(li);
-			leisteT = setTimeout(() => leiste(true), reduceMotion ? 400 : 900);
+			leisteT = setTimeout(() => leiste(true), reduceMotion ? 400 : AUFGEHEN);
 			// ohne Bewegung blendet das Schwarz nur ein
 			if (reduceMotion) {
 				grund.style.transition = "";
@@ -1371,6 +1481,7 @@ function seiteAn(welt) {
 					grund.style.transition = "none";
 					grund.style.transform = "";
 					vizFrei();
+					vollAus();
 				}, 500);
 			};
 			if (!li || reduceMotion) return verblassen();
@@ -1390,6 +1501,7 @@ function seiteAn(welt) {
 			grund.style.transition = "none";
 			grund.style.transform = "";
 			weiss(null);
+			vollAus();
 		};
 
 		// Hörmodus: der Name fährt nach links oben (die Oberkante der
@@ -1443,17 +1555,30 @@ function seiteAn(welt) {
 		// Fenster ändert sich im Hörmodus: gleich an die neuen Ecken
 		addEventListener("resize", () => {
 			const li = document.querySelector(".track.current");
-			if (li && document.body.classList.contains("listening")) auseinander(li, true);
+			if (!li || !document.body.classList.contains("listening")) return;
+			if (voll) vollAn();
+			auseinander(li, true);
 		});
 
 		const enterListening = (li) => {
 			ensureViz();
 			if (!document.body.classList.contains("listening")) scrollVorher = scrollY;
+			// der Hinweg dauert länger als der Rückweg (styles.css): vor allem
+			// anderen gesetzt, damit jede Bewegung schon seine Dauer hat
+			document.body.classList.add("hoer-auf");
+			// iPhone: bis unter die Leisten (vor dem Messen: kann scrollen)
+			if (statusleiste) vollAn();
 			// das Schwarz breitet sich von der Zeile aus (gemessen, solange sie
 			// noch ganz an ihrem Platz steht), und gleichzeitig fährt der Titel
 			// an die Ränder: so bleibt die weiße Schrift immer auf dem Schwarz
 			grundAuf(li);
 			auseinander(li);
+			// nur eine Zeile ist die laufende (das Kreuz führt zu ihr zurück)
+			for (const z of trackList) {
+				if (z === li || !z.classList.contains("current")) continue;
+				z.classList.remove("current");
+				zusammen(z);
+			}
 			li.classList.add("current");
 			document.body.classList.add("listening");
 			if (lenis) lenis.stop();
@@ -1468,13 +1593,12 @@ function seiteAn(welt) {
 			clearTimeout(moveTimer);
 			if (lenis) lenis.start();
 			const cur = document.querySelector(".track.current");
-			document.body.classList.remove("listening");
+			document.body.classList.remove("listening", "hoer-auf");
 			document.body.classList.remove("viz-in");
-			// unterwegs verrutscht (beim Klick): wieder an die alte Stelle
-			if (Math.abs(scrollY - scrollVorher) > 1) {
-				if (lenis) lenis.scrollTo(scrollVorher, { immediate: true, force: true });
-				else window.scrollTo({ top: scrollVorher, behavior: "instant" });
-			}
+			// unterwegs verrutscht (beim Klick): wieder an die alte Stelle (am
+			// iPhone mit dem Rand oben, solange er noch da ist)
+			const ziel = scrollVorher + (voll ? voll.rand : 0);
+			if (Math.abs(scrollY - ziel) > 1) springe(ziel);
 			// Name und Datum fahren zurück in ihre Zeile
 			for (const li of trackList) {
 				li.classList.remove("current");
@@ -1510,6 +1634,16 @@ function seiteAn(welt) {
 			});
 		}
 
+		// wohin gescrollt die Zeile mittig steht; null, wenn sie schon ganz
+		// im Bild ist
+		const mitteVon = (li) => {
+			if (!li) return null;
+			const r = btnOf(li).getBoundingClientRect();
+			if (r.top >= 0 && r.bottom <= innerHeight) return null;
+			let y = 0;
+			for (let el = li; el; el = el.offsetParent) y += el.offsetTop;
+			return Math.max(0, Math.round(y + li.offsetHeight / 2 - innerHeight / 2));
+		};
 		// was der Player von der Seite braucht
 		const ansicht = {
 			knopf: (src, z) => zeilen.has(src) && knopfText(zeilen.get(src), z),
@@ -1536,19 +1670,20 @@ function seiteAn(welt) {
 			// steht die Zeile nicht ganz im Bild: sofort so scrollen, dass sie
 			// mittig steht (aus dem Mini-Feld, auch von einer anderen Seite)
 			mitte(src) {
-				const li = zeilen.get(src);
-				if (!li) return;
-				const r = btnOf(li).getBoundingClientRect();
-				if (r.top >= 0 && r.bottom <= innerHeight) return;
-				let y = 0;
-				for (let el = li; el; el = el.offsetParent) y += el.offsetTop;
-				const top = Math.max(0, Math.round(y + li.offsetHeight / 2 - innerHeight / 2));
+				const top = mitteVon(zeilen.get(src));
+				if (top === null) return;
 				if (lenis) lenis.scrollTo(top, { immediate: true, force: true });
 				else window.scrollTo({ top, behavior: "instant" });
 			},
-			nachOben() {
-				if (lenis) lenis.scrollTo(0, { duration: 1.6 });
-				else window.scrollTo({ top: 0, behavior: reduceMotion ? "instant" : "smooth" });
+			// Jukebox: die Liste gleitet zum nächsten Stück, wenn es nicht
+			// ganz im Bild steht (null: wieder nach oben); gibt zurück, ob sie
+			// gleitet
+			hin(src) {
+				const top = src ? mitteVon(zeilen.get(src)) : scrollY < 1 ? null : 0;
+				if (top === null) return false;
+				if (lenis) lenis.scrollTo(top, { duration: 1.6 });
+				else window.scrollTo({ top, behavior: reduceMotion ? "instant" : "smooth" });
+				return true;
 			},
 		};
 		musik.anmelden(
@@ -2902,45 +3037,6 @@ function seiteAn(welt) {
 			}
 		});
 	}
-
-	// iPhone-Safari 26 beginnt die Seite unter der Statusleiste und meldet
-	// dort keine Safe-Area (0). Wie hoch die Statusleiste ist, verrät Safari
-	// nicht: das kommt aus der Bildschirmgröße des iPhones. Gebraucht von
-	// allem, was bis ganz nach oben reichen soll (Design-Seite: html.bars,
-	// Ladebild: html.lader-oben). Gibt { hoch, sb, h } zurück: steht das
-	// Gerät aufrecht, Statusleiste über der Seite (0, wenn Safari sie selbst
-	// meldet — dann liegt die Seite schon darunter), ganze Bildschirmhöhe;
-	// null außerhalb von iPhone-Safari
-	const statusleiste = (() => {
-		const ua = navigator.userAgent;
-		if (!/iPhone/.test(ua) || !/Safari\//.test(ua) || /CriOS|FxiOS|EdgiOS|OPiOS|GSA\//.test(ua) || navigator.standalone) return null;
-		const STATUS = {
-			"375x667": 20,
-			"375x812": 50,
-			"390x844": 47,
-			"393x852": 59,
-			"402x874": 62,
-			"414x896": 48,
-			"428x926": 47,
-			"430x932": 59,
-			"440x956": 62,
-		};
-		return () => {
-			const w = Math.min(screen.width, screen.height);
-			const h = Math.max(screen.width, screen.height);
-			const hoch = innerHeight > innerWidth;
-			if (!hoch) return { hoch, sb: 0, h };
-			// nur kurz zum Messen in der Seite (sie soll davon nicht länger werden)
-			const probe = document.createElement("div");
-			probe.style.cssText =
-				"position:absolute;top:0;left:0;width:1px;height:100lvh;padding-top:env(safe-area-inset-top);visibility:hidden;pointer-events:none";
-			document.body.appendChild(probe);
-			const env = parseFloat(getComputedStyle(probe).paddingTop) || 0;
-			const sb = env ? 0 : STATUS[`${w}x${h}`] ?? Math.min(70, Math.max(20, Math.round((h - probe.offsetHeight) / 2)));
-			probe.remove();
-			return { hoch, sb, h };
-		};
-	})();
 
 	// Design: die Projekte als endloses Karussell. Statt nativ zu scrollen
 	// liegen alle Projekte übereinander; Rad, Trackpad, Pfeiltasten und

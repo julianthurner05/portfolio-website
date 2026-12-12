@@ -363,6 +363,15 @@ body.cinema .cinema-360.on {
 	pointer-events: auto;
 	transition: opacity 0.8s ease, visibility 0s;
 }
+/* iPhone-Safari 26 (html.bars): Film und Rundumsicht liegen in der Seite
+   über den Projekten (die steht still), bis unter Status- und
+   Adressleiste — fest zeichnete Safari sie dort nicht */
+html.bars .cinema-player,
+html.bars .cinema-360 {
+	position: absolute;
+	inset: 0 0 auto;
+	height: var(--deck-h);
+}
 /* Hinweis beim Start, unter der Ladeanzeige in der Mitte */
 .rundblick-tipp {
 	position: fixed;
@@ -685,6 +694,15 @@ main.deck > .hero.is-moving {
 	visibility: visible;
 	transition: transform 0.9s cubic-bezier(0.33, 1, 0.36, 1);
 }
+/* der Hinweg ist langsamer als der Rückweg: das Schwarz breitet sich in
+   1,6 s aus, im selben Zug wie Name und Datum (unten, .t-title).
+   script.js setzt body.hoer-auf, bevor es losgeht, und nimmt es weg,
+   bevor sich alles zurückzieht */
+@media (prefers-reduced-motion: no-preference) {
+	body.hoer-auf .hoer-grund.an {
+		transition-duration: 1.6s;
+	}
+}
 @media (prefers-reduced-motion: reduce) {
 	.hoer-grund,
 	.hoer-grund.an {
@@ -717,8 +735,11 @@ body.viz-in #viz {
    beginnt, und eine stärkere nur zu den Ecken hin (zusammen etwa so viel
    wie der Shader dort: 2 bis 7 Pixel). Die Form ist dieselbe Superellipse
    wie dort; ihre Masken rechnet script.js (linsenMasken), bis dahin
-   bleibt alles scharf. Farbsaum und Drehung bekommen die Punkte im
-   Hörmodus (script.js) */
+   bleibt alles scharf. Im Hörmodus blendet sie aus: das Visual zeichnet
+   die Linse selbst, mit Unschärfe, Farbsaum und Drehung (script.js) —
+   hier ließe die Unschärfe seine feinen Punkte am Rand verschwinden.
+   Name und Datum stehen dann scharf darüber wie die Schrift über den
+   Bildern der Design-Seite */
 .linse {
 	position: fixed;
 	inset: 0;
@@ -728,6 +749,39 @@ body.viz-in #viz {
 	backdrop-filter: blur(2.5px);
 	-webkit-mask: var(--linse-1, linear-gradient(transparent, transparent)) 0 0 / 100% 100% no-repeat;
 	mask: var(--linse-1, linear-gradient(transparent, transparent)) 0 0 / 100% 100% no-repeat;
+	transition: opacity 2.2s ease, visibility 0s;
+}
+body.listening .linse {
+	opacity: 0;
+	visibility: hidden;
+	transition: opacity 1.1s ease, visibility 0s linear 1.1s;
+}
+/* iPhone-Safari 26 (script.js, html.linse-voll): feste Flächen zeichnet
+   es nicht unter Status- und Adressleiste, dort bliebe die Liste scharf.
+   Die Linse klebt deshalb in der Seite (sticky, ohne Platz zu nehmen),
+   vom oberen bis zum unteren Rand des Bildschirms: um die Statusleiste
+   über dem Fenster */
+html.linse-voll .linse {
+	position: sticky;
+	inset: auto;
+	top: calc(-1 * var(--voll-sb));
+	height: var(--voll-h);
+	margin-bottom: calc(-1 * var(--voll-h));
+}
+/* ebenso im Hörmodus Schwarz und Visual (script.js, html.hoer-voll):
+   in der Seite, die solange nicht scrollt, vom oberen bis zum unteren
+   Rand des Bildschirms (--hoer-oben: wo er in der Seite liegt). Steht
+   die Seite dafür zu weit oben, bekommt sie oben einen Rand und steht
+   um ihn weiter gescrollt (html.hoer-rand, wie beim Ladebild) */
+html.hoer-voll .hoer-grund,
+html.hoer-voll #viz {
+	position: absolute;
+	top: var(--hoer-oben, 0px);
+	bottom: auto;
+	height: var(--voll-h);
+}
+html.hoer-rand body {
+	padding-top: var(--voll-sb);
 }
 .linse-ecken {
 	-webkit-backdrop-filter: blur(6px);
@@ -780,11 +834,12 @@ body.listening .topbar {
 	display: grid;
 	gap: var(--abstand);
 }
-/* ganz feine Linie zwischen zwei Titeln, mitten im Abstand: ein einziger
-   Bildschirmpunkt (0,5px bei doppelter, ein Drittel bei dreifacher
-   Pixeldichte wie am iPhone), mit 0,2 Deckkraft. Im Hörmodus gehen die
-   anderen Zeilen samt ihrer Linie weg; die über dem laufenden Titel
-   blendet eigens aus */
+/* ganz feine Linie zwischen zwei Titeln, mitten im Abstand, mit 0,2
+   Deckkraft: ein einziger Bildschirmpunkt bei doppelter Pixeldichte
+   (0,5px); bei dreifacher wie am iPhone zwei (ein Punkt dort ist nur
+   halb so groß, die Linie verschwände), so ist sie überall gleich fein.
+   Im Hörmodus gehen die anderen Zeilen samt ihrer Linie weg; die über
+   dem laufenden Titel blendet eigens aus */
 .track + .track::before {
 	content: "";
 	position: absolute;
@@ -798,7 +853,7 @@ body.listening .topbar {
 }
 @media (min-resolution: 3dppx) {
 	.track + .track::before {
-		border-top-width: 0.34px;
+		border-top-width: 0.6667px;
 	}
 }
 body.listening .track.current::before {
@@ -866,6 +921,13 @@ body.listening .t-btn {
 .t-datum,
 .track .t-bar {
 	transition: transform 0.9s cubic-bezier(0.33, 1, 0.36, 1), background-color 0.9s ease;
+}
+@media (prefers-reduced-motion: no-preference) {
+	body.hoer-auf .t-title,
+	body.hoer-auf .t-datum,
+	body.hoer-auf .track .t-bar {
+		transition-duration: 1.6s;
+	}
 }
 /* am Desktop werden sie dabei etwas kleiner (script.js), jedes zu seiner
    Ecke hin */
