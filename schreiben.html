@@ -1033,6 +1033,79 @@
 			titleEl.addEventListener("input", grossKlein(titleEl));
 			bodyEl.addEventListener("input", grossKlein(bodyEl));
 
+			// Hauptwörter: ist ein Wort fertig (Leertaste, Satzzeichen, Enter),
+			// fragt die Prüfung in woerterbuch/hauptwort.js, ob es das Wort nur
+			// großgeschrieben gibt. Das Wörterbuch lädt im Hintergrund; bis es
+			// da ist, passiert nichts. Auch das ist ein eigener Schritt für Cmd+Z.
+			let pruefer = null;
+			const woerterbuchLaden = () => {
+				const s = document.createElement("script");
+				s.src = "/woerterbuch/hauptwort.js";
+				s.onload = async () => {
+					try {
+						const [aff, dic] = await Promise.all(
+							["/woerterbuch/de.aff", "/woerterbuch/de.dic"].map((p) => fetch(p).then((r) => r.text()))
+						);
+						pruefer = self.Hauptwort.laden(aff, dic);
+					} catch {}
+				};
+				document.head.append(s);
+			};
+			if (document.readyState === "complete") setTimeout(woerterbuchLaden, 300);
+			else addEventListener("load", () => setTimeout(woerterbuchLaden, 300));
+
+			const WORTENDE = /^[\s.,;:!?)\]»«“”"'’…–-]$/u;
+			let wortende = null;
+			const hauptwortPruefen = (feld) => {
+				// Enter: das fertige Wort steht vor dem Umbruch, also vorher merken
+				feld.addEventListener("beforeinput", (e) => {
+					wortende = null;
+					if (e.inputType !== "insertParagraph" && e.inputType !== "insertLineBreak") return;
+					const sel = getSelection();
+					if (sel.rangeCount && sel.isCollapsed && sel.focusNode && sel.focusNode.nodeType === 3)
+						wortende = { knoten: sel.focusNode, stelle: sel.focusOffset };
+				});
+				feld.addEventListener("input", (e) => {
+					if (!pruefer || korrigiert || e.isComposing) return;
+					const sel = getSelection();
+					if (!sel.rangeCount || !sel.isCollapsed) return;
+					let knoten, ende;
+					if (e.inputType === "insertText" && e.data && e.data.length === 1 && WORTENDE.test(e.data)) {
+						knoten = sel.focusNode;
+						ende = sel.focusOffset - 1;
+					} else if (wortende) {
+						knoten = wortende.knoten;
+						ende = wortende.stelle;
+					} else return;
+					wortende = null;
+					if (!knoten || knoten.nodeType !== 3 || !knoten.isConnected || ende < 2) return;
+					const treffer = knoten.data.slice(0, ende).match(/(^|[^\p{L}\-])(\p{L}+)$/u);
+					if (!treffer) return;
+					const wort = treffer[2];
+					const anfang = ende - wort.length;
+					// die Wörter davor, solange kein Satzzeichen dazwischen steht
+					const r = document.createRange();
+					r.setStart(feld, 0);
+					r.setEnd(knoten, anfang);
+					const davor = textOf(r.cloneContents());
+					const stueck = davor.match(/([\p{L}\s]*)$/u)[1];
+					const vorher = stueck.trim() ? stueck.trim().split(/\s+/).reverse().slice(0, 3) : [];
+					if (!pruefer.hauptwort(wort, vorher)) return;
+					const zurueck = sel.getRangeAt(0).cloneRange();
+					r.setStart(knoten, anfang);
+					r.setEnd(knoten, anfang + 1);
+					sel.removeAllRanges();
+					sel.addRange(r);
+					korrigiert = true;
+					document.execCommand("insertText", false, wort[0].toUpperCase());
+					korrigiert = false;
+					sel.removeAllRanges();
+					sel.addRange(zurueck);
+				});
+			};
+			hauptwortPruefen(titleEl);
+			hauptwortPruefen(bodyEl);
+
 			// Eingaben gehen in die gerade angezeigte Version: den aktuellen
 			// Text oder eine ältere Fassung
 			titleEl.addEventListener("input", () => {

@@ -65,6 +65,7 @@ const DURCH = [
 	/^\/(media|film|fonts)\//,
 	/^\/(styles\.css|script\.js|sw\.js|favicon\.(svg|png)|apple-touch-icon\.png)$/,
 	/^\/(schreiben|favicon-schreiben\.(svg|png)|apple-touch-schreiben\.png)$/,
+	/^\/woerterbuch\/(de\.aff|de\.dic|hauptwort\.js|LIZENZ\.txt)$/,
 ];
 async function nurDesign(request, env, url) {
 	const p = url.pathname;
