@@ -378,8 +378,8 @@
 				</div>
 			</div>
 			<article class="sheet">
-				<div class="title" contenteditable="plaintext-only"></div>
-				<div class="body" contenteditable="plaintext-only"></div>
+				<div class="title" contenteditable="plaintext-only" autocapitalize="off"></div>
+				<div class="body" contenteditable="plaintext-only" autocapitalize="off"></div>
 			</article>
 		</main>
 
@@ -981,6 +981,57 @@
 				const el = projsEl.querySelector('.proj[data-id="' + p.id + '"] .open');
 				if (el) umbenennen(el, p);
 			});
+
+			// Autokorrektur Großschreibung: groß am Feldanfang, nach . ! ?
+			// und nach einer Leerzeile; ein einfacher Zeilenumbruch bleibt
+			// klein, damit Gedichtzeilen klein anfangen können. Abkürzungen,
+			// Ordnungszahlen und Auslassungspunkte lösen nichts aus. Die
+			// Korrektur ist ein eigener Schritt, Cmd+Z macht sie rückgängig.
+			const ABKUERZUNGEN = new Set([
+				"a", "abs", "allg", "anm", "b", "bspw", "bzgl", "bzw", "ca", "d", "dr", "ebd",
+				"etc", "evtl", "fr", "geb", "gest", "ggf", "ggü", "h", "hr", "inkl", "insb",
+				"jh", "max", "min", "mio", "mrd", "nr", "o", "prof", "s", "sog", "str", "tel",
+				"u", "usw", "vgl", "z", "zb",
+			]);
+			const satzAnfang = (vorher) => {
+				if (!vorher.trim()) return true;
+				if (/\n[ \t]*\n\s*$/.test(vorher)) return true;
+				const m = vorher.match(/(\S*)([.!?])["'»«”“’)\]]*\s+$/u);
+				if (!m) return false;
+				if (m[2] !== ".") return true;
+				const wort = m[1].replace(/^[("'»«„“‚‘]+/u, "");
+				if (/[.\d]$/.test(wort) || wort.includes(".")) return false;
+				return !ABKUERZUNGEN.has(wort.toLowerCase());
+			};
+			let korrigiert = false;
+			const grossKlein = (feld) => (e) => {
+				if (korrigiert || e.isComposing || e.inputType !== "insertText") return;
+				const zeichen = e.data;
+				if (!zeichen || zeichen.length !== 1 || !/\p{Ll}/u.test(zeichen)) return;
+				const gross = zeichen.toUpperCase();
+				if (gross.length !== 1) return;
+				const sel = getSelection();
+				if (!sel.rangeCount || !sel.isCollapsed) return;
+				const knoten = sel.focusNode;
+				const stelle = sel.focusOffset;
+				if (!knoten || knoten.nodeType !== 3 || stelle < 1 || knoten.data[stelle - 1] !== zeichen) return;
+				const r = document.createRange();
+				r.setStart(feld, 0);
+				r.setEnd(knoten, stelle - 1);
+				if (!satzAnfang(textOf(r.cloneContents()))) return;
+				r.setStart(knoten, stelle - 1);
+				r.setEnd(knoten, stelle);
+				sel.removeAllRanges();
+				sel.addRange(r);
+				korrigiert = true;
+				document.execCommand("insertText", false, gross);
+				korrigiert = false;
+				// sonst bleibt der neue Buchstabe markiert und der nächste
+				// Tastendruck überschreibt ihn
+				getSelection().collapseToEnd();
+			};
+			titleEl.addEventListener("input", grossKlein(titleEl));
+			bodyEl.addEventListener("input", grossKlein(bodyEl));
 
 			// Eingaben gehen in die gerade angezeigte Version: den aktuellen
 			// Text oder eine ältere Fassung
