@@ -847,11 +847,12 @@ function seiteAn(welt) {
 			// Das Visual: viele kleine Punkte, zufällig über den ganzen
 			// Bildschirm verstreut wie Sterne (bei jedem Stück neu), die
 			// meisten winzig, ein paar größer; sie stehen still. Die Musik
-			// macht Licht: jeder Anschlag lässt eine Stelle aufleuchten, die
-			// dann verglimmt, so hell und so groß, wie laut er ist. Tiefe Töne
-			// leuchten groß und lange, eher unten, hohe klein und kurz, eher
-			// oben. Dazwischen bleibt es dunkel, nur ein Hauch der Punkte ist
-			// zu sehen, solange Musik spielt; ohne Musik ist alles schwarz
+			// bringt sie zum Glitzern: jeder Anschlag lässt eine zufällige
+			// Auswahl von Punkten aufleuchten, verstreut, ohne Form, die dann
+			// verglimmt, so hell und so viele, wie laut er ist. Tiefe Töne
+			// glitzern länger und eher unten, hohe kürzer und eher oben.
+			// Dazwischen bleibt es dunkel, nur ein Hauch der Punkte ist zu
+			// sehen, solange Musik spielt; ohne Musik ist alles schwarz
 			const bins = new Uint8Array(an.frequencyBinCount);
 			// neun Lagen des Klaviers (Hz); in jeder zählt der lauteste Ton.
 			// P10, P90: wie laut sie in den Stücken meist sind (gemessen: zehn
@@ -869,13 +870,18 @@ function seiteAn(welt) {
 			// die Farben der Seite, halb zum Weiß hin; ganz hell (mehr als
 			// voll beleuchtet) werden sie noch weißer
 			const FARBEN = ["#a2a8c7", "#c6a39b", "#b4ad9a", "#aeadac"];
-			// Die Punkte zeichnet WebGL (die Grafikkarte), jedes Bild neu, wie
-			// hell jeder ist, rechnet sie aus den Lichtern: kleine als Quadrate
-			// aus ganzen Gerätepixeln (so klein sieht man keinen Unterschied
-			// zum Kreis, sie bleiben aber scharf), größere als runde Scheiben
-			// mit weicher Kante. Ihre Größe bleibt (wüchse ein Punkt, spränge
-			// er zwischen zwei und drei Gerätepixeln hin und her)
-			const MAX = 32; // Lichter höchstens
+			// Die Punkte zeichnet WebGL (die Grafikkarte), jedes Bild neu; wie
+			// hell jeder ist, rechnet sie aus den Anschlägen: kleine als
+			// Quadrate aus ganzen Gerätepixeln (so klein sieht man keinen
+			// Unterschied zum Kreis, sie bleiben aber scharf), größere als
+			// runde Scheiben mit weicher Kante. Ihre Größe bleibt (wüchse ein
+			// Punkt, spränge er zwischen zwei und drei Gerätepixeln hin und
+			// her). Welche Punkte ein Anschlag trifft: jeder Punkt hat seinen
+			// Zufallswert (u, 0 bis 1), jeder Anschlag ein Fenster darin, das
+			// irgendwo beginnt (a) und so breit ist, wie viele leuchten sollen
+			// (p, nach der Höhe auf dem Bildschirm gewichtet); da u nichts mit
+			// dem Ort zu tun hat, liegen die getroffenen Punkte verstreut
+			const MAX = 32; // Anschläge höchstens
 			const leinwand = document.createElement("canvas");
 			leinwand.style.cssText = "display:block;width:100%;height:100%";
 			const glOpt = { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false };
@@ -891,30 +897,29 @@ function seiteAn(welt) {
 				const pr = gl.createProgram();
 				gl.attachShader(pr, sh(gl.VERTEX_SHADER, `
 					attribute vec4 a;      // x, y, Durchmesser (CSS-Pixel), Farbe (0 bis 3) + Stärke (0 bis knapp 1)
+					attribute float u;     // Zufallswert des Punktes (0 bis 1)
 					uniform vec2 flaeche;  // CSS-Pixel
 					uniform vec2 geraet;   // Gerätepixel
 					uniform vec3 farben[4];
-					uniform vec4 lichter[${MAX}]; // x, y, Radius (CSS-Pixel), wie hell gerade
-					uniform float grund;   // wie hell alle Punkte ohne Licht
+					uniform vec4 schlaege[${MAX}]; // Fenster: Beginn, Breite; Höhe (0 oben, 1 unten); wie hell gerade
+					uniform float grund;   // wie hell alle Punkte ohne Anschlag
 					varying vec4 farbe;    // vormultipliziert
 					varying vec3 kreis;    // Scheibe: Radius innen, außen, Größe (Gerätepixel); Größe 0: Quadrat
 					void main() {
 						float fi = floor(a.w);
-						// jedes Licht: innen fast gleich hell, zum Rand hin
-						// rasch dunkel
+						float hoehe = a.y / flaeche.y;
 						float hell = grund;
 						for (int i = 0; i < ${MAX}; i++) {
-							vec4 l = lichter[i];
-							vec2 q = (a.xy - l.xy) / l.z;
-							float e = dot(q, q);
-							hell += l.w * exp(-e * sqrt(e));
+							vec4 s = schlaege[i];
+							float dy = (hoehe - s.z) / 0.45;
+							hell += s.w * step(fract(u - s.x), s.y * 1.6 * exp(-dy * dy));
 						}
 						hell *= a.w - fi;
 						float al = min(hell, 1.0);
 						farbe = vec4(mix(farben[int(fi)], vec3(1.0), clamp((hell - 1.0) * 0.8, 0.0, 0.6)) * al, al);
-						vec2 s = geraet / flaeche;
-						vec2 g = a.xy * s;
-						float d = a.z * s.x;
+						vec2 sk = geraet / flaeche;
+						vec2 g = a.xy * sk;
+						float d = a.z * sk.x;
 						if (d < 3.5) {
 							d = max(1.0, floor(d + 0.5));
 							g = mod(d, 2.0) > 0.5 ? floor(g) + 0.5 : floor(g + 0.5);
@@ -945,12 +950,15 @@ function seiteAn(welt) {
 			document.getElementById("viz").append(leinwand);
 			gl.useProgram(glProg);
 			const uni = (n) => gl.getUniformLocation(glProg, n);
-			const uFlaeche = uni("flaeche"), uGeraet = uni("geraet"), uLichter = uni("lichter"), uGrund = uni("grund");
+			const uFlaeche = uni("flaeche"), uGeraet = uni("geraet"), uSchlaege = uni("schlaege"), uGrund = uni("grund");
 			gl.uniform3fv(uni("farben"), FARBEN.flatMap((hex) => [0, 2, 4].map((i) => parseInt(hex.slice(1 + i, 3 + i), 16) / 255)));
 			gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-			const aLoc = gl.getAttribLocation(glProg, "a");
+			// je Punkt fünf Zahlen: x, y, Durchmesser, Farbe + Stärke, Zufallswert
+			const aLoc = gl.getAttribLocation(glProg, "a"), uLoc = gl.getAttribLocation(glProg, "u");
 			gl.enableVertexAttribArray(aLoc);
-			gl.vertexAttribPointer(aLoc, 4, gl.FLOAT, false, 0, 0);
+			gl.vertexAttribPointer(aLoc, 4, gl.FLOAT, false, 20, 0);
+			gl.enableVertexAttribArray(uLoc);
+			gl.vertexAttribPointer(uLoc, 1, gl.FLOAT, false, 20, 16);
 			gl.enable(gl.BLEND);
 			// je Kanal das Hellere: Punkte, die sich berühren, addieren sich
 			// nicht. Ohne MAX (sehr alte Geräte) addieren sie sich
@@ -961,11 +969,8 @@ function seiteAn(welt) {
 			leinwand.addEventListener("webglcontextlost", () => (glWeg = true));
 			// Fläche: Breite und Höhe in CSS-Pixeln, so groß wie das Visual
 			// (am iPhone größer als das Fenster: bis unter die Leisten,
-			// styles.css). Gibt zurück, ob sie sich geändert hat. Die Lichter
-			// wachsen mit ihr ein wenig (skala), und auf einer großen leuchten
-			// mehr zugleich (platz): so ist überall etwa gleich viel hell
+			// styles.css). Gibt zurück, ob sie sich geändert hat
 			const L = { width: 0, height: 0, dpr: 0 };
-			let skala = 1, platz = 12;
 			const passen = () => {
 				const w = leinwand.clientWidth || innerWidth, h = leinwand.clientHeight || innerHeight, dpr = devicePixelRatio || 1;
 				if (w === L.width && h === L.height && dpr === L.dpr) return false;
@@ -975,57 +980,57 @@ function seiteAn(welt) {
 				gl.viewport(0, 0, leinwand.width, leinwand.height);
 				gl.uniform2f(uFlaeche, w, h);
 				gl.uniform2f(uGeraet, leinwand.width, leinwand.height);
-				const f = (w * h) / 800000;
-				skala = Math.min(2.2, Math.max(0.7, Math.sqrt(f)));
-				platz = Math.min(MAX, Math.max(8, Math.round((12 * f) / skala ** 2)));
 				return true;
 			};
 			// die Punkte: einer auf 160 Quadratpixel, zufällig verstreut; die
 			// meisten etwa ein CSS-Pixel groß (zwei Gerätepixel), wenige bis
-			// zweieinhalb; jeder anders stark (ein Viertel bis ganz), so
-			// funkelt auch eine beleuchtete Stelle
+			// zweieinhalb; jeder anders stark (gut ein Drittel bis ganz)
 			let anzahl = 0, neu = true;
 			const verstreuen = () => {
 				const w = L.width, h = L.height;
 				anzahl = Math.round((w * h) / 160);
-				const daten = new Float32Array(anzahl * 4);
+				const daten = new Float32Array(anzahl * 5);
 				for (let i = 0; i < anzahl; i++) {
-					const o = i * 4;
+					const o = i * 5;
 					daten[o] = Math.random() * w;
 					daten[o + 1] = Math.random() * h;
 					daten[o + 2] = 0.9 + 1.6 * Math.random() ** 6;
-					daten[o + 3] = (i % 4) + Math.min(0.999, 0.25 + 0.75 * Math.random());
+					daten[o + 3] = (i % 4) + Math.min(0.999, 0.35 + 0.65 * Math.random());
+					daten[o + 4] = Math.random();
 				}
 				gl.bufferData(gl.ARRAY_BUFFER, daten, gl.STATIC_DRAW);
 			};
-			// die Lichter: wo (x, y), wie groß (r, CSS-Pixel), wie hell beim
-			// Anschlag (s), wann (t0, Sekunden), wie schnell es verglimmt (tau)
-			const lichter = Array.from({ length: MAX }, () => ({ x: 0, y: 0, r: 1, s: 0, t0: -99, tau: 1 }));
-			const lichtDaten = new Float32Array(MAX * 4);
-			// wie hell eines gerade ist: in 0,06 s an, dann verglimmend
-			const glimmt = (l, t) => {
-				const alter = t - l.t0;
-				return l.s * (alter < 0.06 ? Math.max(0, alter) / 0.06 : Math.exp(-(alter - 0.06) / l.tau));
+			// die Anschläge: welche Punkte (Fenster a, p), wo eher (y: 0 oben,
+			// 1 unten), wie hell beim Anschlag (s), wann (t0, Sekunden), wie
+			// schnell es verglimmt (tau). Bis zu PLATZ zugleich
+			const PLATZ = 24;
+			const schlaege = Array.from({ length: MAX }, () => ({ a: 0, p: 0, y: 0.5, s: 0, t0: -99, tau: 1 }));
+			const schlagDaten = new Float32Array(MAX * 4);
+			// wie hell einer gerade ist: in 0,08 s an, dann verglimmend
+			const glimmt = (z, t) => {
+				const alter = t - z.t0;
+				return z.s * (alter < 0.08 ? Math.max(0, alter) / 0.08 : Math.exp(-(alter - 0.08) / z.tau));
 			};
-			// ein neues an der Stelle des schwächsten. k: die Lage, v: wie laut
-			// sie ist, r: um wie viel lauter als im Mittel
-			const anzuenden = (k, v, r, t) => {
+			// ein neuer an der Stelle des schwächsten. k: die Lage, v: wie laut
+			// sie ist, r: um wie viel lauter als im Mittel. Etwa drei von
+			// hundert Punkten (laute mehr, hohe Töne weniger)
+			const anschlagen = (k, v, r, t) => {
 				const n = Math.min(1, Math.max(0, (v - P10[k]) / (P90[k] - P10[k])));
 				const q = k / (K - 1); // 0 tief, 1 hoch
-				let l = lichter[0];
-				for (let i = 1; i < platz; i++) if (glimmt(lichter[i], t) < glimmt(l, t)) l = lichter[i];
-				l.t0 = t;
-				l.s = Math.min(1.5, Math.max(0.3, 0.35 + 0.75 * n + 1.5 * (r - 0.1)));
-				l.r = 120 * (50 / 120) ** q * (0.75 + 0.5 * n) * skala;
-				l.tau = 0.5 ** q; // tief 1 s, hoch 0,5 s
-				l.x = Math.random() * L.width;
-				l.y = L.height * Math.min(1, Math.max(0, 0.85 - 0.7 * q + (Math.random() - 0.5) * 0.55));
+				let z = schlaege[0];
+				for (let i = 1; i < PLATZ; i++) if (glimmt(schlaege[i], t) < glimmt(z, t)) z = schlaege[i];
+				z.t0 = t;
+				z.a = Math.random();
+				z.p = 0.03 * (0.6 + 0.8 * n) * (1.25 - 0.5 * q);
+				z.y = 0.85 - 0.7 * q;
+				z.s = Math.min(1.8, Math.max(0.4, 0.5 + 0.9 * n + 1.5 * (r - 0.1)));
+				z.tau = 1.15 * 0.5 ** q; // tief gut 1 s, hoch gut 0,5 s
 			};
 			// Hören, höchstens 60-mal in der Sekunde (so wurde es an den
 			// Stücken eingestellt). Je Lage ein Anschlag, wenn sie deutlich
 			// lauter ist als eben noch und als im Mittel der letzten
 			// Augenblicke, hörbar, und nicht gerade erst angeschlagen hat; bei
-			// einem großen Akkord leuchten die drei stärksten auf. hoerbar
+			// einem großen Akkord zählen die drei stärksten. hoerbar
 			// (geglättet, 0 bis 1): ob überhaupt Musik zu hören ist (die
 			// mittleren Lagen); ohne sie verlöscht alles
 			const lage = LAGEN.map(() => ({ m: 0, vor: 0, zuletzt: -9 }));
@@ -1054,7 +1059,7 @@ function seiteAn(welt) {
 					z.vor = v;
 				}
 				neue.sort((x, y) => y[2] - x[2]);
-				for (const [k, v, r] of neue.slice(0, 3)) anzuenden(k, v, r, ts);
+				for (const [k, v, r] of neue.slice(0, 3)) anschlagen(k, v, r, ts);
 				const x = Math.min(1, Math.max(0, (mitte / 4 - 0.12) / 0.2));
 				hoerbar += (x * x * (3 - 2 * x) - hoerbar) * (1 - Math.exp(-dt / 0.3));
 			};
@@ -1071,13 +1076,13 @@ function seiteAn(welt) {
 				if (t - gemessen >= 15) hoeren(t);
 				const ts = t / 1000;
 				for (let i = 0; i < MAX; i++) {
-					const l = lichter[i], o = i * 4;
-					lichtDaten[o] = l.x;
-					lichtDaten[o + 1] = l.y;
-					lichtDaten[o + 2] = l.r;
-					lichtDaten[o + 3] = i < platz ? glimmt(l, ts) * hoerbar : 0;
+					const z = schlaege[i], o = i * 4;
+					schlagDaten[o] = z.a;
+					schlagDaten[o + 1] = z.p;
+					schlagDaten[o + 2] = z.y;
+					schlagDaten[o + 3] = i < PLATZ ? glimmt(z, ts) * hoerbar : 0;
 				}
-				gl.uniform4fv(uLichter, lichtDaten);
+				gl.uniform4fv(uSchlaege, schlagDaten);
 				gl.uniform1f(uGrund, 0.06 * hoerbar);
 				gl.clear(gl.COLOR_BUFFER_BIT);
 				if (anzahl) gl.drawArrays(gl.POINTS, 0, anzahl);
@@ -1093,7 +1098,7 @@ function seiteAn(welt) {
 					clearTimeout(stopT);
 					if (laeuft) return;
 					// beginnt dunkel, mit neu verstreuten Punkten
-					for (const l of lichter) l.s = 0;
+					for (const z of schlaege) z.s = 0;
 					for (const z of lage) Object.assign(z, { m: 0, vor: 0, zuletzt: -9 });
 					hoerbar = 0;
 					gemessen = 0;
