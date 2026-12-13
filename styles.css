@@ -869,9 +869,9 @@ body.listening .t-btn {
    rechts unten, die Linie mit dem Datum (script.js). Die Zeile selbst
    bleibt an ihrem Platz; klicken lassen sich dann nur Name und Datum
    (anhalten), nicht die leere Fläche dazwischen. Dabei treten sie
-   zurück, damit das Visual besser herauskommt: in einem Grau, das wie
-   halb deckendes Weiß aussieht, aber deckt; auch die Linie (in der Liste
-   rot) */
+   weit zurück, damit das Visual besser herauskommt: in einem dunklen
+   Grau, das wie zu knapp einem Drittel deckendes Weiß aussieht, aber
+   deckt; auch die Linie (in der Liste rot) */
 .t-title,
 .t-datum,
 .track .t-bar {
@@ -893,12 +893,12 @@ body.listening .t-btn {
 	transform-origin: right bottom;
 }
 body.listening .track.current .t-btn {
-	color: #888;
-	color: color-mix(in srgb, var(--paper) 50%, var(--black));
+	color: #5a5a5a;
+	color: color-mix(in srgb, var(--paper) 30%, var(--black));
 }
 body.listening .track.current .t-bar {
-	background-color: #888;
-	background-color: color-mix(in srgb, var(--paper) 50%, var(--black));
+	background-color: #5a5a5a;
+	background-color: color-mix(in srgb, var(--paper) 30%, var(--black));
 }
 @media (prefers-reduced-motion: reduce) {
 	.t-title,
