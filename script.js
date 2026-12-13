@@ -1309,16 +1309,18 @@ function seiteAn(welt) {
 			return (zeile - m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2 + m.fontBoundingBoxAscent - m.actualBoundingBoxAscent;
 		};
 		const teile = (li) => [li.querySelector(".t-title"), li.querySelector(".t-datum"), li.querySelector(".t-bar")];
-		// am Desktop werden Name und Datum dabei etwas kleiner, im selben
-		// Zug; jedes bleibt an seiner Ecke (styles.css: der Name links oben,
-		// das Datum rechts unten verankert), die Linie bleibt, wie sie ist
+		// Name und Datum werden dabei kleiner, im selben Zug: am Desktop auf
+		// die Hälfte, am Handy (dort ist die Schrift ohnehin kleiner, und man
+		// tippt auf sie, um anzuhalten) auf sieben Zehntel; jedes bleibt an
+		// seiner Ecke (styles.css: der Name links oben, das Datum rechts unten
+		// verankert), die Linie bleibt, wie sie ist
 		const desktop = matchMedia("(pointer: fine)");
 		const auseinander = (li, sofort) => {
 			const [titel, datum, linie] = teile(li);
 			const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
 			const rand = parseFloat(getComputedStyle(kreuz).right);
 			const k = kreuz.getBoundingClientRect();
-			const f = desktop.matches ? 0.75 : 1;
+			const f = desktop.matches ? 0.5 : 0.7;
 			// das Kreuz: 16 px mittig in seinem Knopf, 0,1rem tiefer
 			const hoch = k.top + (k.height - 16) / 2 + 0.1 * rem - seitenOben(titel) - kopfLuft(titel) * f;
 			// die Linie steht 0,5rem unter der Zeile
