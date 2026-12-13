@@ -1,6 +1,8 @@
 Deutsches Wörterbuch für das Schreibprogramm (/schreiben)
 
-de.aff und de.dic sind unverändert aus dem npm-Paket dictionary-de 3.0.0
+de.aff.txt und de.dic.txt sind die Dateien index.aff und index.dic, inhaltlich
+unverändert (nur mit .txt benannt, damit sie komprimiert ausgeliefert werden),
+aus dem npm-Paket dictionary-de 3.0.0
 (https://github.com/wooorm/dictionaries), erzeugt aus igerman98 von
 Björn Jacke (https://www.j3e.de/ispell/igerman98/), Version 20161207.
 Lizenz: GNU General Public License Version 2 oder 3 (GPL-2.0 OR GPL-3.0),
