@@ -1044,7 +1044,7 @@
 				s.onload = async () => {
 					try {
 						const [aff, dic] = await Promise.all(
-							["/woerterbuch/de.aff", "/woerterbuch/de.dic"].map((p) => fetch(p).then((r) => r.text()))
+							["/woerterbuch/de.aff.txt", "/woerterbuch/de.dic.txt"].map((p) => fetch(p).then((r) => r.text()))
 						);
 						pruefer = self.Hauptwort.laden(aff, dic);
 					} catch {}

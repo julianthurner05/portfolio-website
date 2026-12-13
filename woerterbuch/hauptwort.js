@@ -1,9 +1,9 @@
 // Hauptwort-Prüfung für das Schreibprogramm. Liest das Hunspell-Wörterbuch
-// (de.aff/de.dic) und beantwortet nur eine Frage: gibt es ein klein
+// (de.aff.txt/de.dic.txt) und beantwortet nur eine Frage: gibt es ein klein
 // getipptes Wort ausschließlich großgeschrieben? Keine Grammatik — Wörter,
 // die es auch klein gibt (antworten, träume, essen, weg), bleiben klein.
 (function (wurzel) {
-	// Flags des Wörterbuchs (siehe de.aff)
+	// Flags des Wörterbuchs (siehe de.aff.txt)
 	const NUR_IM_KOMPOSITUM = "o";
 	const BRAUCHT_AFFIX = "h";
 	const VERBOTEN = "d";
@@ -37,6 +37,9 @@
 			"solche solchen solchem solcher solches"
 		).split(" ")
 	);
+	// Hauptwörter, die das Wörterbuch nur als Wortanfang kennt (Morgenrot),
+	// nicht als eigenes Wort: zählen wie zweideutige (am Morgen / bis morgen)
+	const AUCH_GROSS = new Set(["morgen"]);
 	// Markierungen im Wörterbuch: A/C Adjektivendungen, D I V W X Y Verben
 	const ADJEKTIV = /[AC]/;
 	const VERB = /[DIVWXY]/;
@@ -176,7 +179,7 @@
 			if (w.length < 2 || !/^[a-zäöüß]+$/.test(w)) return false;
 			if (klein(w)) {
 				// zweideutig (Sonne/sonne): nur der Zusammenhang entscheidet
-				if (!grossGibt(w) || !vorher.length) return false;
+				if ((!grossGibt(w) && !AUCH_GROSS.has(w)) || !vorher.length) return false;
 				// selbst ein gebeugtes Adjektiv (die arme Frau, die liebe
 				// Frau): ohne das nächste Wort nicht zu entscheiden
 				if (adjektivGebeugt(w)) return false;
