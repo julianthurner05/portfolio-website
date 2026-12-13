@@ -846,13 +846,16 @@ function seiteAn(welt) {
 			if (viz !== null || !an || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 			// Das Visual: viele kleine Punkte, zufällig über den ganzen
 			// Bildschirm verstreut wie Sterne (bei jedem Stück neu), die
-			// meisten winzig, ein paar größer; sie stehen still. Die Musik
-			// bringt sie zum Glitzern: jeder Anschlag lässt eine zufällige
-			// Auswahl von Punkten aufleuchten, verstreut, ohne Form, die dann
-			// verglimmt, so hell und so viele, wie laut er ist. Tiefe Töne
-			// glitzern länger und eher unten, hohe kürzer und eher oben.
-			// Dazwischen bleibt es dunkel, nur ein Hauch der Punkte ist zu
-			// sehen, solange Musik spielt; ohne Musik ist alles schwarz
+			// meisten winzig, ein paar größer; sie stehen still. Durch sie
+			// fließt Licht wie Tinte durch Wasser: jeder Anschlag zieht mit
+			// einem Pinsel eine schmale Spur, und jede Stimme (tief, mittel,
+			// hoch) setzt ihre Spur beim nächsten Ton dort fort, wo sie
+			// aufgehört hat; so schreibt die Musik Linien. Eine langsame,
+			// unsichtbare Strömung zieht die Spuren in die Länge und biegt
+			// sie zu Schlieren, während sie verglimmen. Die Punkte leuchten
+			// nur, wo gerade Licht ist; sonst bleibt es dunkel, nur ein Hauch
+			// der Punkte ist zu sehen, solange Musik spielt; ohne Musik ist
+			// alles schwarz
 			const bins = new Uint8Array(an.frequencyBinCount);
 			// neun Lagen des Klaviers (Hz); in jeder zählt der lauteste Ton.
 			// P10, P90: wie laut sie in den Stücken meist sind (gemessen: zehn
@@ -870,24 +873,20 @@ function seiteAn(welt) {
 			// die Farben der Seite, halb zum Weiß hin; ganz hell (mehr als
 			// voll beleuchtet) werden sie noch weißer
 			const FARBEN = ["#a2a8c7", "#c6a39b", "#b4ad9a", "#aeadac"];
-			// Die Punkte zeichnet WebGL (die Grafikkarte), jedes Bild neu; wie
-			// hell jeder ist, rechnet sie aus den Anschlägen: kleine als
-			// Quadrate aus ganzen Gerätepixeln (so klein sieht man keinen
-			// Unterschied zum Kreis, sie bleiben aber scharf), größere als
-			// runde Scheiben mit weicher Kante. Ihre Größe bleibt (wüchse ein
-			// Punkt, spränge er zwischen zwei und drei Gerätepixeln hin und
-			// her). Welche Punkte ein Anschlag trifft: jeder Punkt hat seinen
-			// Zufallswert (u, 0 bis 1), jeder Anschlag ein Fenster darin, das
-			// irgendwo beginnt (a) und so breit ist, wie viele leuchten sollen
-			// (p, nach der Höhe auf dem Bildschirm gewichtet); da u nichts mit
-			// dem Ort zu tun hat, liegen die getroffenen Punkte verstreut
-			const MAX = 32; // Anschläge höchstens
+			// Die Punkte zeichnet WebGL (die Grafikkarte), jedes Bild neu:
+			// kleine als Quadrate aus ganzen Gerätepixeln (so klein sieht man
+			// keinen Unterschied zum Kreis, sie bleiben aber scharf), größere
+			// als runde Scheiben mit weicher Kante. Ihre Größe bleibt (wüchse
+			// ein Punkt, spränge er zwischen zwei und drei Gerätepixeln hin
+			// und her). Wie hell jeder ist, liest sie aus dem Licht: einem
+			// kleinen Bild, ein Byte je Zelle des Rasters (unten), dazwischen
+			// weich
 			const leinwand = document.createElement("canvas");
 			leinwand.style.cssText = "display:block;width:100%;height:100%";
 			const glOpt = { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false };
 			const gl = leinwand.getContext("webgl2", glOpt) || leinwand.getContext("webgl", glOpt);
 			const glMax = gl && (gl instanceof window.WebGLRenderingContext ? gl.getExtension("EXT_blend_minmax")?.MAX_EXT : gl.MAX);
-			const glProg = gl && (() => {
+			const glProg = gl && gl.getParameter(gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS) > 0 && (() => {
 				const sh = (typ, quelle) => {
 					const x = gl.createShader(typ);
 					gl.shaderSource(x, quelle);
@@ -897,24 +896,21 @@ function seiteAn(welt) {
 				const pr = gl.createProgram();
 				gl.attachShader(pr, sh(gl.VERTEX_SHADER, `
 					attribute vec4 a;      // x, y, Durchmesser (CSS-Pixel), Farbe (0 bis 3) + Stärke (0 bis knapp 1)
-					attribute float u;     // Zufallswert des Punktes (0 bis 1)
 					uniform vec2 flaeche;  // CSS-Pixel
 					uniform vec2 geraet;   // Gerätepixel
 					uniform vec3 farben[4];
-					uniform vec4 schlaege[${MAX}]; // Fenster: Beginn, Breite; Höhe (0 oben, 1 unten); wie hell gerade
-					uniform float grund;   // wie hell alle Punkte ohne Anschlag
+					uniform sampler2D licht; // wie viel Licht wo ist (halbiert: 1 heißt 2; hier anderthalbfach)
+					uniform vec2 raster;   // wie groß das Bild des Lichts ist (CSS-Pixel)
+					uniform float pegel;   // ob Musik zu hören ist (0 bis 1)
+					uniform float grund;   // wie hell alle Punkte ohne Licht
 					varying vec4 farbe;    // vormultipliziert
 					varying vec3 kreis;    // Scheibe: Radius innen, außen, Größe (Gerätepixel); Größe 0: Quadrat
 					void main() {
 						float fi = floor(a.w);
-						float hoehe = a.y / flaeche.y;
-						float hell = grund;
-						for (int i = 0; i < ${MAX}; i++) {
-							vec4 s = schlaege[i];
-							float dy = (hoehe - s.z) / 0.45;
-							hell += s.w * step(fract(u - s.x), s.y * 1.6 * exp(-dy * dy));
-						}
-						hell *= a.w - fi;
+						// wenig Licht (verwehte Reste, die Ränder der Spuren) zählt weniger:
+						// so bleiben die Spuren schmal und dazwischen ist es dunkel
+						float l = texture2D(licht, a.xy / raster).r;
+						float hell = (grund + pegel * 3.0 * l * min(1.0, l * 5.0)) * (a.w - fi);
 						float al = min(hell, 1.0);
 						farbe = vec4(mix(farben[int(fi)], vec3(1.0), clamp((hell - 1.0) * 0.8, 0.0, 0.6)) * al, al);
 						vec2 sk = geraet / flaeche;
@@ -950,15 +946,21 @@ function seiteAn(welt) {
 			document.getElementById("viz").append(leinwand);
 			gl.useProgram(glProg);
 			const uni = (n) => gl.getUniformLocation(glProg, n);
-			const uFlaeche = uni("flaeche"), uGeraet = uni("geraet"), uSchlaege = uni("schlaege"), uGrund = uni("grund");
+			const uFlaeche = uni("flaeche"), uGeraet = uni("geraet"), uRaster = uni("raster"), uPegel = uni("pegel"), uGrund = uni("grund");
 			gl.uniform3fv(uni("farben"), FARBEN.flatMap((hex) => [0, 2, 4].map((i) => parseInt(hex.slice(1 + i, 3 + i), 16) / 255)));
+			gl.uniform1i(uni("licht"), 0);
 			gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-			// je Punkt fünf Zahlen: x, y, Durchmesser, Farbe + Stärke, Zufallswert
-			const aLoc = gl.getAttribLocation(glProg, "a"), uLoc = gl.getAttribLocation(glProg, "u");
+			// je Punkt vier Zahlen: x, y, Durchmesser, Farbe + Stärke
+			const aLoc = gl.getAttribLocation(glProg, "a");
 			gl.enableVertexAttribArray(aLoc);
-			gl.vertexAttribPointer(aLoc, 4, gl.FLOAT, false, 20, 0);
-			gl.enableVertexAttribArray(uLoc);
-			gl.vertexAttribPointer(uLoc, 1, gl.FLOAT, false, 20, 16);
+			gl.vertexAttribPointer(aLoc, 4, gl.FLOAT, false, 0, 0);
+			// das Bild des Lichts: dazwischen weich, am Rand nichts darüber hinaus
+			gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+			gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
 			gl.enable(gl.BLEND);
 			// je Kanal das Hellere: Punkte, die sich berühren, addieren sich
 			// nicht. Ohne MAX (sehr alte Geräte) addieren sie sich
@@ -982,65 +984,317 @@ function seiteAn(welt) {
 				gl.uniform2f(uGeraet, leinwand.width, leinwand.height);
 				return true;
 			};
-			// die Punkte: einer auf 160 Quadratpixel, zufällig verstreut; die
+			// die Punkte: einer auf 110 Quadratpixel, zufällig verstreut; die
 			// meisten etwa ein CSS-Pixel groß (zwei Gerätepixel), wenige bis
 			// zweieinhalb; jeder anders stark (gut ein Drittel bis ganz)
 			let anzahl = 0, neu = true;
 			const verstreuen = () => {
 				const w = L.width, h = L.height;
-				anzahl = Math.round((w * h) / 160);
-				const daten = new Float32Array(anzahl * 5);
+				anzahl = Math.round((w * h) / 110);
+				const daten = new Float32Array(anzahl * 4);
 				for (let i = 0; i < anzahl; i++) {
-					const o = i * 5;
+					const o = i * 4;
 					daten[o] = Math.random() * w;
 					daten[o + 1] = Math.random() * h;
 					daten[o + 2] = 0.9 + 1.6 * Math.random() ** 6;
 					daten[o + 3] = (i % 4) + Math.min(0.999, 0.35 + 0.65 * Math.random());
-					daten[o + 4] = Math.random();
 				}
 				gl.bufferData(gl.ARRAY_BUFFER, daten, gl.STATIC_DRAW);
 			};
-			// die Anschläge: welche Punkte (Fenster a, p), wo eher (y: 0 oben,
-			// 1 unten), wie hell beim Anschlag (s), wann (t0, Sekunden), wie
-			// schnell es verglimmt (tau). Bis zu PLATZ zugleich
-			const PLATZ = 24;
-			const schlaege = Array.from({ length: MAX }, () => ({ a: 0, p: 0, y: 0.5, s: 0, t0: -99, tau: 1 }));
-			const schlagDaten = new Float32Array(MAX * 4);
-			// wie hell einer gerade ist: in 0,08 s an, dann verglimmend
-			const glimmt = (z, t) => {
-				const alter = t - z.t0;
-				return z.s * (alter < 0.08 ? Math.max(0, alter) / 0.08 : Math.exp(-(alter - 0.08) / z.tau));
+			// Das Raster, auf dem das Licht fließt: Zellen von 5 bis 12
+			// CSS-Pixeln, gut 18 000 (auf großen Bildschirmen gröber). Je
+			// Zelle: wie viel Licht (licht, 0 bis 2), wie weit die Strömung es
+			// in einem Schritt trägt (sx, sy: Zellen); dach, unten, oben: für
+			// den Schritt (fliessen); stufen: das Licht als Bild für die
+			// Grafikkarte. Gerechnet wird in Blöcken zu B × B Zellen, nur wo
+			// Licht ist (aktiv) und daneben (rechnen); das Licht ist ja nur an
+			// wenigen Stellen. Die Strömung (gu, gv) grob, alle vier Zellen ein
+			// Punkt (GC × GR), dazwischen gleitend: sie ändert sich übers Bild
+			// nur langsam. sk: wie groß die Striche (mit dem Bildschirm etwas
+			// größer)
+			const B = 8;
+			let C = 0, R = 0, BC = 0, BR = 0, GC = 0, GR = 0, zelle = 8, sk = 1;
+			let licht, dach, unten, oben, sx, sy, stufen, stufenBild, aktiv, rechnen, gu, gv;
+			const raster = () => {
+				zelle = Math.min(12, Math.max(5, Math.sqrt((L.width * L.height) / 18000)));
+				sk = Math.sqrt(Math.sqrt(L.width * L.height) / 850);
+				C = Math.ceil(L.width / zelle);
+				R = Math.ceil(L.height / zelle);
+				BC = Math.ceil(C / B);
+				BR = Math.ceil(R / B);
+				[licht, dach, unten, oben, sx, sy] = Array.from({ length: 6 }, () => new Float32Array(C * R));
+				stufen = new Uint8ClampedArray(C * R);
+				stufenBild = new Uint8Array(stufen.buffer);
+				aktiv = new Uint8Array(BC * BR);
+				rechnen = new Uint8Array(BC * BR);
+				GC = (C >> 2) + 2;
+				GR = (R >> 2) + 2;
+				gu = new Float32Array(GC * GR);
+				gv = new Float32Array(GC * GR);
+				gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, C, R, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, stufenBild);
+				gl.uniform2f(uRaster, C * zelle, R * zelle);
 			};
-			// ein neuer an der Stelle des schwächsten. k: die Lage, v: wie laut
-			// sie ist, r: um wie viel lauter als im Mittel. Etwa drei von
-			// hundert Punkten (laute mehr, hohe Töne weniger)
-			const anschlagen = (k, v, r, t) => {
+			// Die Strömung: sechs Wellen in zufälligen Richtungen, vom ganzen
+			// Bildschirm bis zu einem Sechstel, die langsam weiterwandern.
+			// Gebildet aus einer Stromfunktion: so drückt sie nichts zusammen,
+			// zieht nur in die Länge (wie Wasser). Bei jedem Stück neu. Je
+			// Welle: kx, ky (je CSS-Pixel), wie sie strömt (bx, by: CSS-Pixel je
+			// Sekunde), Phase und wie schnell die wandert; je Spalte der
+			// groben Punkte cos und sin von kx·x (bleiben)
+			const W = 6;
+			const welle = new Float64Array(W * 6);
+			let spC, spS;
+			const stroemung = () => {
+				const S = Math.sqrt(L.width * L.height);
+				spC = new Float32Array(W * GC);
+				spS = new Float32Array(W * GC);
+				for (let w = 0, o = 0; w < W; w++, o += 6) {
+					const lam = S * 0.85 * 0.72 ** w * (0.85 + 0.3 * Math.random());
+					const k = (2 * Math.PI) / lam, rw = Math.random() * 2 * Math.PI, u = 0.024 * S;
+					welle[o] = k * Math.cos(rw);
+					welle[o + 1] = k * Math.sin(rw);
+					welle[o + 2] = u * Math.sin(rw);
+					welle[o + 3] = -u * Math.cos(rw);
+					welle[o + 4] = Math.random() * 2 * Math.PI;
+					welle[o + 5] = (Math.random() < 0.5 ? -1 : 1) * (0.1 + 0.15 * Math.random());
+					for (let g = 0; g < GC; g++) {
+						spC[w * GC + g] = Math.cos(welle[o] * (4 * g + 0.5) * zelle);
+						spS[w * GC + g] = Math.sin(welle[o] * (4 * g + 0.5) * zelle);
+					}
+				}
+			};
+			// die Strömung an einer Stelle (CSS-Pixel je Sekunde: fu, fv)
+			let fu = 0, fv = 0;
+			const fluss = (x, y, ts) => {
+				fu = fv = 0;
+				for (let o = 0; o < W * 6; o += 6) {
+					const cs = Math.cos(welle[o] * x + welle[o + 1] * y + welle[o + 4] + welle[o + 5] * ts);
+					fu += welle[o + 2] * cs;
+					fv += welle[o + 3] * cs;
+				}
+			};
+			// ein Wert des Rasters, außerhalb 0
+			const wert = (F, c, r) => (c >= 0 && r >= 0 && c < C && r < R ? F[r * C + c] : 0);
+			// Ein Schritt (dt Sekunden, ts: Zeit): das Licht fließt mit der
+			// Strömung (jede Zelle holt sich, was gerade von stromaufwärts
+			// kommt, dazu eine Korrektur, MacCormack, damit die Spuren dabei
+			// nicht verschwimmen; nie heller oder dunkler als das, woraus sie
+			// entsteht) und verglimmt. Gibt zurück, ob noch Licht da ist
+			const fliessen = (dt, ts) => {
+				// welche Blöcke: die mit Licht und ihre Nachbarn (in einem
+				// Schritt fließt es höchstens ein, zwei Zellen weit)
+				let n = 0;
+				for (let br = 0; br < BR; br++) {
+					for (let bc = 0; bc < BC; bc++) {
+						let x = 0;
+						for (let j = Math.max(0, br - 1); j <= Math.min(BR - 1, br + 1); j++) {
+							for (let i = Math.max(0, bc - 1); i <= Math.min(BC - 1, bc + 1); i++) x |= aktiv[j * BC + i];
+						}
+						rechnen[br * BC + bc] = x;
+						n += x;
+					}
+				}
+				if (!n) return false;
+				// die Strömung an den groben Punkten, in Zellen je Schritt
+				const q = dt / zelle;
+				gu.fill(0);
+				gv.fill(0);
+				for (let w = 0, o = 0; w < W; w++, o += 6) {
+					const ky = welle[o + 1], ph = welle[o + 4] + welle[o + 5] * ts, bx = welle[o + 2] * q, by = welle[o + 3] * q;
+					for (let gy = 0, i = 0; gy < GR; gy++) {
+						const e = ky * (4 * gy + 0.5) * zelle + ph, rc = Math.cos(e), rs = Math.sin(e);
+						for (let g = w * GC, ende = g + GC; g < ende; g++, i++) {
+							const cs = spC[g] * rc - spS[g] * rs;
+							gu[i] += bx * cs;
+							gv[i] += by * cs;
+						}
+					}
+				}
+				// 1: die Strömung je Zelle, und welches Licht von dort kommt
+				for (let b = 0; b < BC * BR; b++) {
+					if (!rechnen[b]) continue;
+					const ra = Math.floor(b / BC) * B, ca = (b % BC) * B, rz = Math.min(R, ra + B), cz = Math.min(C, ca + B);
+					for (let r = ra; r < rz; r++) {
+						for (let c = ca; c < cz; c++) {
+							const i = r * C + c;
+							const g = (r >> 2) * GC + (c >> 2), hx = (c & 3) * 0.25, hy = (r & 3) * 0.25;
+							const u = (gu[g] + (gu[g + 1] - gu[g]) * hx) * (1 - hy) + (gu[g + GC] + (gu[g + GC + 1] - gu[g + GC]) * hx) * hy;
+							const v = (gv[g] + (gv[g + 1] - gv[g]) * hx) * (1 - hy) + (gv[g + GC] + (gv[g + GC + 1] - gv[g + GC]) * hx) * hy;
+							sx[i] = u;
+							sy[i] = v;
+							const x = c - u, y = r - v;
+							const c0 = Math.floor(x), r0 = Math.floor(y), fx = x - c0, fy = y - r0;
+							let a1, b1, d1, e1;
+							if (c0 >= 0 && r0 >= 0 && c0 < C - 1 && r0 < R - 1) {
+								const j = r0 * C + c0;
+								a1 = licht[j];
+								b1 = licht[j + 1];
+								d1 = licht[j + C];
+								e1 = licht[j + C + 1];
+							} else {
+								a1 = wert(licht, c0, r0);
+								b1 = wert(licht, c0 + 1, r0);
+								d1 = wert(licht, c0, r0 + 1);
+								e1 = wert(licht, c0 + 1, r0 + 1);
+							}
+							dach[i] = (a1 + (b1 - a1) * fx) * (1 - fy) + (d1 + (e1 - d1) * fx) * fy;
+							let lo = a1 < b1 ? a1 : b1, hi = a1 < b1 ? b1 : a1;
+							if (d1 < lo) lo = d1;
+							else if (d1 > hi) hi = d1;
+							if (e1 < lo) lo = e1;
+							else if (e1 > hi) hi = e1;
+							unten[i] = lo;
+							oben[i] = hi;
+						}
+					}
+				}
+				// 2: die Korrektur, und welche Blöcke danach noch Licht haben
+				const ab = Math.exp(-dt / 1.6);
+				let voll = false;
+				for (let b = 0; b < BC * BR; b++) {
+					if (!rechnen[b]) continue;
+					const ra = Math.floor(b / BC) * B, ca = (b % BC) * B, rz = Math.min(R, ra + B), cz = Math.min(C, ca + B);
+					let max = 0;
+					for (let r = ra; r < rz; r++) {
+						for (let c = ca; c < cz; c++) {
+							const i = r * C + c;
+							const x = c + sx[i], y = r + sy[i];
+							const c0 = Math.floor(x), r0 = Math.floor(y), fx = x - c0, fy = y - r0;
+							let a1, b1, d1, e1;
+							if (c0 >= 0 && r0 >= 0 && c0 < C - 1 && r0 < R - 1) {
+								const j = r0 * C + c0;
+								a1 = dach[j];
+								b1 = dach[j + 1];
+								d1 = dach[j + C];
+								e1 = dach[j + C + 1];
+							} else {
+								a1 = wert(dach, c0, r0);
+								b1 = wert(dach, c0 + 1, r0);
+								d1 = wert(dach, c0, r0 + 1);
+								e1 = wert(dach, c0 + 1, r0 + 1);
+							}
+							let v = dach[i] + 0.5 * (licht[i] - ((a1 + (b1 - a1) * fx) * (1 - fy) + (d1 + (e1 - d1) * fx) * fy));
+							if (v < unten[i]) v = unten[i];
+							else if (v > oben[i]) v = oben[i];
+							v *= ab;
+							licht[i] = v;
+							stufen[i] = v * 127.5;
+							if (v > max) max = v;
+						}
+					}
+					// was so schwach ist, dass man es nicht mehr sieht, ist weg
+					aktiv[b] = max > 0.1 ? 1 : 0;
+					if (aktiv[b]) voll = true;
+					else if (max > 0) {
+						for (let r = ra; r < rz; r++) {
+							licht.fill(0, r * C + ca, r * C + cz);
+							stufen.fill(0, r * C + ca, r * C + cz);
+						}
+					}
+				}
+				return voll;
+			};
+			// ein Stück Pinselstrich von (x0, y0) nach (x1, y1), CSS-Pixel:
+			// Licht quer zum Strich weich verteilt (b: wie breit), so hell wie
+			// h; wo schon mehr Licht ist, bleibt es
+			const strich = (x0, y0, x1, y1, b, h) => {
+				const m = 3 * b;
+				const c0 = Math.max(0, Math.floor((Math.min(x0, x1) - m) / zelle)), c1 = Math.min(C - 1, Math.floor((Math.max(x0, x1) + m) / zelle));
+				const r0 = Math.max(0, Math.floor((Math.min(y0, y1) - m) / zelle)), r1 = Math.min(R - 1, Math.floor((Math.max(y0, y1) + m) / zelle));
+				const dx = x1 - x0, dy = y1 - y0, ll = dx * dx + dy * dy || 1e-9, k2 = 1 / (2 * b * b);
+				for (let r = r0; r <= r1; r++) {
+					for (let c = c0; c <= c1; c++) {
+						const px = (c + 0.5) * zelle - x0, py = (r + 0.5) * zelle - y0;
+						const t = Math.min(1, Math.max(0, (px * dx + py * dy) / ll));
+						const qx = px - t * dx, qy = py - t * dy;
+						const v = h * Math.exp(-(qx * qx + qy * qy) * k2);
+						const i = r * C + c;
+						if (v > licht[i]) {
+							licht[i] = v;
+							stufen[i] = v * 127.5;
+						}
+					}
+				}
+				for (let br = Math.floor(r0 / B); br <= Math.floor(r1 / B); br++) {
+					for (let bc = Math.floor(c0 / B); bc <= Math.floor(c1 / B); bc++) aktiv[br * BC + bc] = 1;
+				}
+			};
+			// Drei Pinsel, einer je Stimme (st: tief, mittel, hoch): wo er ist,
+			// wohin er zeigt (w), wie stark er sich dabei dreht (je Sekunde: am
+			// Anfang des Strichs dreh, am Ende dreh2, dazwischen gleitend; so
+			// werden es keine Kreisbögen, sondern Kurven, die sich wenden oder
+			// einrollen), wie viel Strich noch fehlt (rest, von lang; CSS-Pixel),
+			// wie schnell er zieht (tempo), wie breit (b) und hell (h), wann er
+			// zuletzt angesetzt hat. Zwischen den Tönen treibt er mit der
+			// Strömung, wie das Ende seiner Spur
+			const pinsel = [0, 1, 2].map((st) => ({ st, x: 0, y: 0, w: 0, dreh: 0, dreh2: 0, rest: 0, lang: 1, tempo: 0, b: 6, h: 0, zuletzt: -99 }));
+			// neu ansetzen, irgendwo in der Höhe der Stimme (tief eher unten,
+			// hoch eher oben)
+			const ansetzen = (p) => {
+				p.x = L.width * (0.12 + 0.76 * Math.random());
+				p.y = L.height * Math.min(0.9, Math.max(0.1, 0.75 - 0.25 * p.st + (Math.random() - 0.5) * 0.45));
+				p.w = Math.random() * 2 * Math.PI;
+			};
+			// Ein Anschlag (Lage k, wie laut: v, um wie viel lauter als im
+			// Mittel: r): die Stimme zieht ihre Spur weiter, etwas abgewinkelt;
+			// nach einer Pause oder außerhalb des Bildschirms setzt sie neu
+			// an. Laute Töne ziehen längere, hellere Striche, tiefe breitere
+			// und langsamere, hohe schmalere und kürzere
+			const anschlagen = (p, k, v, r, ts) => {
 				const n = Math.min(1, Math.max(0, (v - P10[k]) / (P90[k] - P10[k])));
 				const q = k / (K - 1); // 0 tief, 1 hoch
-				let z = schlaege[0];
-				for (let i = 1; i < PLATZ; i++) if (glimmt(schlaege[i], t) < glimmt(z, t)) z = schlaege[i];
-				z.t0 = t;
-				z.a = Math.random();
-				z.p = 0.03 * (0.6 + 0.8 * n) * (1.25 - 0.5 * q);
-				z.y = 0.85 - 0.7 * q;
-				z.s = Math.min(1.8, Math.max(0.4, 0.5 + 0.9 * n + 1.5 * (r - 0.1)));
-				z.tau = 1.15 * 0.5 ** q; // tief gut 1 s, hoch gut 0,5 s
+				if (ts - p.zuletzt > 2.5 || p.x < 0 || p.y < 0 || p.x > L.width || p.y > L.height) ansetzen(p);
+				else p.w += (Math.random() - 0.5) * 1.4;
+				p.zuletzt = ts;
+				p.lang = p.rest = (40 + 140 * n) * (1.15 - 0.45 * q) * sk;
+				p.tempo = p.lang / (0.16 + 0.14 * (1 - q));
+				p.dreh = (Math.random() - 0.5) * 9;
+				p.dreh2 = (Math.random() - 0.5) * 12;
+				p.b = Math.max(0.7 * zelle, (8 - 3 * q) * (0.85 + 0.3 * n) * sk);
+				p.h = Math.min(2, Math.max(0.8, 0.9 + n + 1.5 * (r - 0.1)));
 			};
-			// Hören, höchstens 60-mal in der Sekunde (so wurde es an den
-			// Stücken eingestellt). Je Lage ein Anschlag, wenn sie deutlich
-			// lauter ist als eben noch und als im Mittel der letzten
-			// Augenblicke, hörbar, und nicht gerade erst angeschlagen hat; bei
-			// einem großen Akkord zählen die drei stärksten. hoerbar
-			// (geglättet, 0 bis 1): ob überhaupt Musik zu hören ist (die
-			// mittleren Lagen); ohne sie verlöscht alles
+			// die Pinsel ziehen weiter; gibt zurück, ob einer gezogen hat
+			const pinseln = (dt, ts) => {
+				let gezogen = false;
+				const rand = 0.12 * Math.min(L.width, L.height);
+				for (const p of pinsel) {
+					fluss(p.x, p.y, ts);
+					if (p.rest <= 0) {
+						p.x += fu * dt;
+						p.y += fv * dt;
+						continue;
+					}
+					// nah am Rand: zur Mitte hin drehen
+					const nah = 1 - Math.min(p.x, L.width - p.x, p.y, L.height - p.y) / rand;
+					if (nah > 0) {
+						const d = Math.atan2(L.height / 2 - p.y, L.width / 2 - p.x) - p.w;
+						p.w += Math.atan2(Math.sin(d), Math.cos(d)) * Math.min(1, nah * 8 * dt);
+					}
+					p.w += (p.dreh2 + (p.dreh - p.dreh2) * (p.rest / p.lang)) * dt;
+					const weg = Math.min(p.rest, p.tempo * dt);
+					const x1 = p.x + Math.cos(p.w) * weg + fu * dt, y1 = p.y + Math.sin(p.w) * weg + fv * dt;
+					// zum Ende des Strichs hin schwächer, wie der Ton
+					strich(p.x, p.y, x1, y1, p.b, p.h * (0.5 + 0.5 * (p.rest / p.lang)));
+					p.x = x1;
+					p.y = y1;
+					p.rest -= weg;
+					gezogen = true;
+				}
+				return gezogen;
+			};
+			// Hören, je Schritt (höchstens 60-mal in der Sekunde, so wurde es
+			// an den Stücken eingestellt). Je Lage ein Anschlag, wenn sie
+			// deutlich lauter ist als eben noch und als im Mittel der letzten
+			// Augenblicke, hörbar, und nicht gerade erst angeschlagen hat; je
+			// Stimme zählt der stärkste. hoerbar (geglättet, 0 bis 1): ob
+			// überhaupt Musik zu hören ist (die mittleren Lagen); ohne sie
+			// verlöscht alles
 			const lage = LAGEN.map(() => ({ m: 0, vor: 0, zuletzt: -9 }));
-			let hoerbar = 0, gemessen = 0;
-			const hoeren = (t) => {
+			const staerkste = [null, null, null];
+			let hoerbar = 0;
+			const hoeren = (dt, ts) => {
 				an.getByteFrequencyData(bins);
-				const dt = gemessen ? Math.min(0.1, (t - gemessen) / 1000) : 1 / 60;
-				gemessen = t;
-				const ts = t / 1000;
-				const neue = [];
+				staerkste.fill(null);
 				let mitte = 0;
 				for (let k = 0; k < K; k++) {
 					const [von, bis] = LAGEN[k];
@@ -1053,36 +1307,45 @@ function seiteAn(welt) {
 					const z = lage[k], v = m / 255;
 					if (v - z.m > 0.1 && v - z.vor > 0.03 && ts - z.zuletzt > 0.12 && v > 0.2) {
 						z.zuletzt = ts;
-						neue.push([k, v, v - z.m]);
+						const st = k < 3 ? 0 : k < 6 ? 1 : 2;
+						if (!staerkste[st] || v - z.m > staerkste[st][2]) staerkste[st] = [k, v, v - z.m];
 					}
 					z.m += (v - z.m) * (1 - Math.exp(-dt / 0.6));
 					z.vor = v;
 				}
-				neue.sort((x, y) => y[2] - x[2]);
-				for (const [k, v, r] of neue.slice(0, 3)) anschlagen(k, v, r, ts);
+				staerkste.forEach((x, st) => x && anschlagen(pinsel[st], x[0], x[1], x[2], ts));
 				const x = Math.min(1, Math.max(0, (mitte / 4 - 0.12) / 0.2));
 				hoerbar += (x * x * (3 - 2 * x) - hoerbar) * (1 - Math.exp(-dt / 0.3));
 			};
-			// läuft, solange das Visual zu sehen ist
-			let laeuft = false;
+			// läuft, solange das Visual zu sehen ist; höchstens 60 Schritte in
+			// der Sekunde (auch auf Bildschirmen mit 120 Hz), dazwischen bleibt
+			// das letzte Bild stehen. voll: ob irgendwo noch Licht ist (sonst
+			// muss nichts fließen)
+			let laeuft = false, gemessen = 0, voll = false;
 			const bild = (t) => {
 				if (!laeuft) return;
 				requestAnimationFrame(bild);
 				if (glWeg) return;
 				if (passen() || neu) {
 					verstreuen();
+					raster();
+					stroemung();
+					for (const p of pinsel) {
+						p.rest = 0;
+						p.zuletzt = -99;
+					}
+					voll = false;
 					neu = false;
 				}
-				if (t - gemessen >= 15) hoeren(t);
+				if (t - gemessen < 15) return;
+				const dt = gemessen ? Math.min(0.05, (t - gemessen) / 1000) : 1 / 60;
+				gemessen = t;
 				const ts = t / 1000;
-				for (let i = 0; i < MAX; i++) {
-					const z = schlaege[i], o = i * 4;
-					schlagDaten[o] = z.a;
-					schlagDaten[o + 1] = z.p;
-					schlagDaten[o + 2] = z.y;
-					schlagDaten[o + 3] = i < PLATZ ? glimmt(z, ts) * hoerbar : 0;
-				}
-				gl.uniform4fv(uSchlaege, schlagDaten);
+				hoeren(dt, ts);
+				if (voll) voll = fliessen(dt, ts);
+				if (pinseln(dt, ts)) voll = true;
+				gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, C, R, gl.LUMINANCE, gl.UNSIGNED_BYTE, stufenBild);
+				gl.uniform1f(uPegel, hoerbar);
 				gl.uniform1f(uGrund, 0.06 * hoerbar);
 				gl.clear(gl.COLOR_BUFFER_BIT);
 				if (anzahl) gl.drawArrays(gl.POINTS, 0, anzahl);
@@ -1097,8 +1360,7 @@ function seiteAn(welt) {
 				start() {
 					clearTimeout(stopT);
 					if (laeuft) return;
-					// beginnt dunkel, mit neu verstreuten Punkten
-					for (const z of schlaege) z.s = 0;
+					// beginnt dunkel, mit neu verstreuten Punkten und neuer Strömung
 					for (const z of lage) Object.assign(z, { m: 0, vor: 0, zuletzt: -9 });
 					hoerbar = 0;
 					gemessen = 0;
